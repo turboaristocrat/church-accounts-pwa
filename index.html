@@ -271,57 +271,70 @@
 
     <!-- TAB 5: FINANCIAL REPORT -->
     <section id="tab-report" class="tab-panel">
-      <div class="card report-filter-card no-print">
-        <div class="report-filter-grid">
-          <label class="field">
-            <span data-i18n="reportScope">Fund / Program</span>
-            <select id="repScope" class="input"></select>
-          </label>
-          <label class="field">
-            <span data-i18n="reportCategory">Category</span>
-            <select id="repCategory" class="input"></select>
-          </label>
-          <label class="field">
-            <span data-i18n="reportTag">Tag / Sub-Event</span>
-            <select id="repTag" class="input"></select>
-          </label>
-          <label class="field">
-            <span data-i18n="datePreset">Date Range</span>
-            <select id="repPreset" class="input">
-              <option value="all" data-i18n="presetAll">All Dates (Full)</option>
-              <option value="settings" data-i18n="presetPeriod">Settings Period</option>
-              <option value="year" data-i18n="presetThisYear">This Year</option>
-              <option value="month" data-i18n="presetThisMonth">This Month</option>
-              <option value="custom" data-i18n="presetCustom">Custom Range</option>
-            </select>
-          </label>
-          <label class="field">
-            <span data-i18n="periodFrom">From</span>
-            <input id="repFrom" type="date" class="input" />
-          </label>
-          <label class="field">
-            <span data-i18n="periodTo">To</span>
-            <input id="repTo" type="date" class="input" />
-          </label>
-        </div>
-        <div class="report-toggle-row">
-          <div class="toggle-group">
-            <label class="check-inline">
-              <input id="repIncludeTx" type="checkbox" checked />
-              <span data-i18n="includeTxList">Include itemized transaction list</span>
+      <details id="reportFiltersPanel" class="card report-filter-card report-filters-collapse no-print">
+        <summary class="rep-filter-summary">
+          <div class="rep-filter-summary-left">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+            <span data-i18n="reportFiltersBtn">Filters & Options</span>
+            <span id="repActiveFilterChip" class="rep-filter-chip">All</span>
+          </div>
+          <div class="rep-filter-summary-right">
+            <span id="repMatchCount" class="muted-note"></span>
+            <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+        </summary>
+        <div class="rep-filter-body">
+          <div class="report-filter-grid">
+            <label class="field">
+              <span data-i18n="reportScope">Fund / Program</span>
+              <select id="repScope" class="input"></select>
             </label>
-            <label class="check-inline">
-              <input id="repIncludeNotes" type="checkbox" checked />
-              <span data-i18n="includeNotesOpt">Include notes / item breakdown</span>
+            <label class="field">
+              <span data-i18n="reportCategory">Category</span>
+              <select id="repCategory" class="input"></select>
             </label>
-            <label class="check-inline">
-              <input id="repIncludeDonors" type="checkbox" />
-              <span data-i18n="includeDonorsOpt">Include donor list</span>
+            <label class="field">
+              <span data-i18n="reportTag">Tag / Sub-Event</span>
+              <select id="repTag" class="input"></select>
+            </label>
+            <label class="field">
+              <span data-i18n="datePreset">Date Range</span>
+              <select id="repPreset" class="input">
+                <option value="all" data-i18n="presetAll">All Dates (Full)</option>
+                <option value="settings" data-i18n="presetPeriod">Settings Period</option>
+                <option value="year" data-i18n="presetThisYear">This Year</option>
+                <option value="month" data-i18n="presetThisMonth">This Month</option>
+                <option value="custom" data-i18n="presetCustom">Custom Range</option>
+              </select>
+            </label>
+            <label class="field">
+              <span data-i18n="periodFrom">From</span>
+              <input id="repFrom" type="date" class="input" />
+            </label>
+            <label class="field">
+              <span data-i18n="periodTo">To</span>
+              <input id="repTo" type="date" class="input" />
             </label>
           </div>
-          <span id="repMatchCount" class="muted-note"></span>
+          <div class="report-toggle-row">
+            <div class="toggle-group">
+              <label class="check-inline">
+                <input id="repIncludeTx" type="checkbox" checked />
+                <span data-i18n="includeTxList">Include itemized transaction list</span>
+              </label>
+              <label class="check-inline">
+                <input id="repIncludeNotes" type="checkbox" checked />
+                <span data-i18n="includeNotesOpt">Include notes / item breakdown</span>
+              </label>
+              <label class="check-inline">
+                <input id="repIncludeDonors" type="checkbox" />
+                <span data-i18n="includeDonorsOpt">Include donor list</span>
+              </label>
+            </div>
+            <button id="repResetBtn" class="inline-link-btn" type="button" data-i18n="resetFilters">Reset filters</button>
+          </div>
         </div>
-      </div>
+      </details>
 
       <div class="report-actions no-print">
         <button id="printReportBtn" class="btn-primary" type="button">

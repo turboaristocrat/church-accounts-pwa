@@ -876,13 +876,52 @@ body { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
 @media (min-width: 820px) { .toast { bottom: 26px; } }
 
 /* ---------------- Printable Financial Report (Harmonized Ledger Look) ---------------- */
-.report-filter-card { margin-bottom: 12px; }
+.report-filter-card { margin-bottom: 10px; padding: 0; overflow: hidden; }
+.rep-filter-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rep-filter-summary::-webkit-details-marker { display: none; }
+.rep-filter-summary:hover { background: var(--surface-soft); }
+.rep-filter-summary-left { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+.rep-filter-summary-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.rep-filter-chip {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--inc-bg);
+  color: var(--inc);
+  border: 1px solid var(--inc-border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+.rep-filter-summary .chev { color: var(--text-muted); transition: transform 0.18s ease; }
+.report-filters-collapse[open] .rep-filter-summary { border-bottom: 1px solid var(--border); background: var(--surface-soft); }
+.report-filters-collapse[open] .rep-filter-summary .chev { transform: rotate(180deg); }
+.rep-filter-body { padding: 12px 14px; }
 .report-filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (min-width: 780px) { .report-filter-grid { grid-template-columns: repeat(3, 1fr); } }
 .report-toggle-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12.5px; }
 .toggle-group { display: flex; flex-wrap: wrap; gap: 10px 16px; }
 .check-inline { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text); cursor: pointer; }
-.report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.report-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+@media (max-width: 600px) {
+  .report-actions .btn-primary,
+  .report-actions .btn-whatsapp,
+  .report-actions .btn-secondary { padding: 7px 11px; font-size: 12px; }
+}
 
 .report-paper {
   background: #fff;

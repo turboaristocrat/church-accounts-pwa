@@ -108,6 +108,8 @@
       allCategories: 'All Categories',
       reportCategory: 'Category',
       reportTag: 'Tag / Sub-Event',
+      reportFiltersBtn: 'Filters & Options',
+      resetFilters: 'Reset filters',
       newCatPlaceholder: 'New category, fund, or tag name...',
       add: 'Add',
       edit: 'Edit',
@@ -337,6 +339,8 @@
       allCategories: 'എല്ലാ കാറ്റഗറികളും',
       reportCategory: 'കാറ്റഗറി',
       reportTag: 'ടാഗ് / സബ്-ഇവന്റ്',
+      reportFiltersBtn: 'ഫിൽറ്ററുകളും ഓപ്ഷനുകളും',
+      resetFilters: 'ഫിൽറ്റർ മാറ്റുക',
       newCatPlaceholder: 'പുതിയ കാറ്റഗറി, ഫണ്ട്, അല്ലെങ്കിൽ ടാഗ് പേര്...',
       add: 'ചേർക്കുക',
       edit: 'മാറ്റുക',
@@ -1557,6 +1561,15 @@
     if (ctx.scope) scopeParts.push(term(ctx.scope));
     if (ctx.category) scopeParts.push(`${t('category')}: ${term(ctx.category)}`);
     if (ctx.tag) scopeParts.push(`#${ctx.tag}`);
+    const chipEl = $('repActiveFilterChip');
+    if (chipEl) {
+      const chipParts = [];
+      if (ctx.scope) chipParts.push(term(ctx.scope));
+      if (ctx.category) chipParts.push(term(ctx.category));
+      if (ctx.tag) chipParts.push(`#${ctx.tag}`);
+      if (ctx.from || ctx.to) chipParts.push(ctx.periodLabel);
+      chipEl.textContent = chipParts.length ? chipParts.join(' • ') : (config.lang === 'ml' ? 'എല്ലാം' : 'All');
+    }
     const reportSubLine = s.report_title || 'Income & Expense Statement';
     const incCats = Object.entries(m.incByCat).sort((a, b) => b[1] - a[1]);
     const expCats = Object.entries(m.expByCat).sort((a, b) => b[1] - a[1]);
@@ -2506,6 +2519,20 @@
     $('repIncludeTx').addEventListener('change', renderReport);
     $('repIncludeNotes').addEventListener('change', renderReport);
     $('repIncludeDonors').addEventListener('change', renderReport);
+    if ($('repResetBtn')) {
+      $('repResetBtn').addEventListener('click', () => {
+        $('repScope').value = '';
+        $('repCategory').value = '';
+        $('repTag').value = '';
+        $('repPreset').value = 'all';
+        $('repFrom').value = '';
+        $('repTo').value = '';
+        $('repIncludeTx').checked = true;
+        $('repIncludeNotes').checked = true;
+        $('repIncludeDonors').checked = false;
+        renderReport();
+      });
+    }
     ['repFrom', 'repTo'].forEach((id) => {
       $(id).addEventListener('change', () => { $('repPreset').value = 'custom'; renderReport(); });
     });
