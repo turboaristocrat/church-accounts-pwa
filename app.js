@@ -119,6 +119,7 @@
       donorsReportTitle: 'Donors & Contributors',
       contributionsWord: 'entries',
       navReport: 'Report',
+      navSettings: 'Settings',
       kpiNetBalance: 'Net Balance',
       kpiTotalIncome: 'Total Income',
       kpiTotalExpense: 'Total Expense',
@@ -335,6 +336,7 @@
       donorsReportTitle: 'സംഭാവന നൽകിയവരുടെ പട്ടിക',
       contributionsWord: 'തവണ',
       navReport: 'റിപ്പോർട്ട്',
+      navSettings: 'സെറ്റിംഗ്സ്',
       kpiNetBalance: 'നീക്കിയിരിപ്പ്',
       kpiTotalIncome: 'ആകെ വരവ്',
       kpiTotalExpense: 'ആകെ ചെലവ്',
@@ -2072,6 +2074,7 @@
 
     $('langToggle').addEventListener('click', () => { config.lang = config.lang === 'en' ? 'ml' : 'en'; saveConfig(); renderAll(); });
     $('settingsBtn').addEventListener('click', openSettingsModal);
+    if ($('bottomSettingsBtn')) $('bottomSettingsBtn').addEventListener('click', openSettingsModal);
     $('openSetupBtn').addEventListener('click', openSettingsModal);
     $('syncBtn').addEventListener('click', () => isLiveConfigured() ? syncFromSheet(false) : openSettingsModal());
     $('flushOutboxBtn').addEventListener('click', flushOutbox);
