@@ -29,6 +29,11 @@
           </div>
         </div>
         <div class="brand-row-right">
+          <button id="syncBtn" class="chip-status local" type="button" title="Tap to sync with Google Sheet">
+            <span class="dot"></span>
+            <span id="syncLabel">Local</span>
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="opacity:.75"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
           <button id="langToggle" class="btn-icon-text" type="button" aria-label="Toggle Language">
             <span id="langLabel">മല</span>
           </button>
@@ -38,18 +43,11 @@
         </div>
       </div>
 
-      <div class="header-actions">
-        <button id="syncBtn" class="chip-status local" type="button" title="Tap to sync with Google Sheet">
-          <span class="dot"></span>
-          <span id="syncLabel">Local</span>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="opacity:.75"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      <div class="header-actions install-strip">
+        <button id="installBtn" class="btn-icon-text hidden" type="button" title="Install App">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span data-i18n="install">Install</span>
         </button>
-        <div class="header-actions-right">
-          <button id="installBtn" class="btn-icon-text hidden" type="button" title="Install App">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span data-i18n="install">Install</span>
-          </button>
-        </div>
       </div>
     </div>
 
