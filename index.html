@@ -413,8 +413,7 @@
         <div class="tx-row-2">
           <label class="field">
             <span class="label-row"><span data-i18n="category">Category</span><button type="button" class="inline-link-btn" id="txManageCatsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
-            <input id="txCategory" list="categoriesDatalist" class="input" required />
-            <datalist id="categoriesDatalist"></datalist>
+            <select id="txCategory" class="input" required></select>
           </label>
           <label class="field">
             <span data-i18n="paymentMode">Mode</span>
@@ -428,8 +427,7 @@
         <div class="tx-row-2">
           <label class="field">
             <span data-i18n="paidBy">Paid By / From</span>
-            <input id="txPaidBy" list="membersDatalist" type="text" class="input" data-i18n-placeholder="paidByPlaceholder" placeholder="Member / Donor name" />
-            <datalist id="membersDatalist"></datalist>
+            <input id="txPaidBy" type="text" class="input" data-i18n-placeholder="paidByPlaceholder" placeholder="Member / Donor name" />
           </label>
           <label class="field">
             <span data-i18n="status">Status</span>
@@ -439,6 +437,7 @@
             </select>
           </label>
         </div>
+        <div id="quickMemberChips" class="chip-row chip-row-scroll"></div>
 
         <!-- Collapsible Optional Details (keeps mobile screen clean!) -->
         <details id="txMoreDetails" class="tx-more">
@@ -446,9 +445,8 @@
           <div class="tx-more-body">
             <div class="tx-row-2">
               <label class="field">
-                <span data-i18n="event">Fund / Program</span>
-                <input id="txEvent" list="eventsDatalist" class="input" required />
-                <datalist id="eventsDatalist"></datalist>
+                <span class="label-row"><span data-i18n="event">Fund / Program</span><button type="button" class="inline-link-btn" id="txManageFundsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
+                <select id="txEvent" class="input" required></select>
               </label>
               <label class="field">
                 <span data-i18n="billRef">Bill Ref / No.</span>

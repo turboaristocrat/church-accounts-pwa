@@ -993,7 +993,12 @@
       if (curRCat && cats.includes(curRCat)) rCat.value = curRCat;
     }
 
-    $('eventsDatalist').innerHTML = state.lists.events.map((e) => `<option value="${esc(e)}">`).join('');
+    if ($('eventsDatalist')) $('eventsDatalist').innerHTML = state.lists.events.map((e) => `<option value="${esc(e)}">`).join('');
+    if ($('txEvent')) {
+      const curTxEv = $('txEvent').value;
+      $('txEvent').innerHTML = state.lists.events.map((e) => `<option value="${esc(e)}">${esc(term(e))}</option>`).join('');
+      if (curTxEv && state.lists.events.includes(curTxEv)) $('txEvent').value = curTxEv;
+    }
     if ($('expCatsDatalist')) $('expCatsDatalist').innerHTML = state.lists.expenseCategories.map((c) => `<option value="${esc(c)}">`).join('');
     if ($('budEvent')) {
       const curBEv = $('budEvent').value;
@@ -1005,15 +1010,44 @@
       $('budCategory').innerHTML = state.lists.expenseCategories.map((c) => `<option value="${esc(c)}">${esc(term(c))}</option>`).join('');
       if (curBCat && state.lists.expenseCategories.includes(curBCat)) $('budCategory').value = curBCat;
     }
-    $('membersDatalist').innerHTML = state.lists.members.map((m) => `<option value="${esc(m)}">`).join('');
+    if ($('membersDatalist')) $('membersDatalist').innerHTML = state.lists.members.map((m) => `<option value="${esc(m)}">`).join('');
+    renderQuickMemberChips();
     $('txMode').innerHTML = state.lists.paymentModes.map((m) => `<option value="${esc(m)}">${esc(term(m))}</option>`).join('');
     refreshCategoryOptions();
   }
 
-  function refreshCategoryOptions() {
+  function renderQuickMemberChips() {
+    const wrap = $('quickMemberChips');
+    if (!wrap) return;
+    const names = [];
+    const seen = new Set();
+    const addName = (n) => {
+      const s = String(n || '').trim();
+      if (s && !seen.has(s.toLowerCase())) { seen.add(s.toLowerCase()); names.push(s); }
+    };
+    (state.lists.members || []).forEach(addName);
+    state.transactions.forEach((tx) => addName(tx.paidBy));
+    if (!names.length) { wrap.innerHTML = ''; wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = names.sort((a, b) => a.localeCompare(b)).map((n) =>
+      `<button type="button" class="q-chip" data-pick-member="${esc(n)}">${esc(n)}</button>`
+    ).join('');
+    wrap.querySelectorAll('[data-pick-member]').forEach((chip) => {
+      chip.addEventListener('click', () => { $('txPaidBy').value = chip.getAttribute('data-pick-member'); });
+    });
+  }
+
+  function refreshCategoryOptions(selectedVal = null) {
     const cats = currentTxType === 'Income' ? state.lists.incomeCategories : state.lists.expenseCategories;
-    $('categoriesDatalist').innerHTML = cats.map((c) => `<option value="${esc(c)}">`).join('');
-    $('quickCatChips').innerHTML = cats.slice(0, 6).map((c) => `<button type="button" class="q-chip" data-cat="${esc(c)}">${esc(term(c))}</button>`).join('');
+    const sel = $('txCategory');
+    const keepVal = selectedVal !== null ? selectedVal : sel.value;
+    const list = [...cats];
+    if (keepVal && !list.includes(keepVal)) list.unshift(keepVal);
+    sel.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(term(c))}</option>`).join('');
+    if (keepVal && list.includes(keepVal)) sel.value = keepVal;
+    else if (list.length) sel.value = list[0];
+
+    $('quickCatChips').innerHTML = cats.slice(0, 8).map((c) => `<button type="button" class="q-chip" data-cat="${esc(c)}">${esc(term(c))}</button>`).join('');
     $('quickCatChips').querySelectorAll('.q-chip').forEach((chip) => {
       chip.addEventListener('click', () => { $('txCategory').value = chip.getAttribute('data-cat'); });
     });
@@ -1617,14 +1651,18 @@
       pendingPhotoFile = null;
       $('photoStatus').textContent = '';
       $('txPhotoInput').value = '';
+      populateSelectors();
       if (existingTx) {
         currentTxType = existingTx.type === 'Income' ? 'Income' : 'Expense';
         $('txId').value = existingTx.id;
         $('txModalTitle').textContent = t('editTransaction');
         $('txDate').value = existingTx.date || todayIso();
         $('txAmount').value = currentTxType === 'Income' ? existingTx.income : existingTx.expense;
-        $('txEvent').value = existingTx.event || 'General Fund';
-        $('txCategory').value = existingTx.category || '';
+        const evVal = existingTx.event || state.lists.events[0] || 'General Fund';
+        if (!Array.from($('txEvent').options).some((o) => o.value === evVal)) {
+          $('txEvent').add(new Option(term(evVal), evVal));
+        }
+        $('txEvent').value = evVal;
         $('txDescription').value = existingTx.description || '';
         $('txTags').value = existingTx.tags || '';
         $('txPaidBy').value = existingTx.paidBy || '';
@@ -1641,7 +1679,6 @@
         $('txDate').value = todayIso();
         $('txAmount').value = '';
         $('txEvent').value = state.lists.events[0] || 'General Fund';
-        $('txCategory').value = '';
         $('txDescription').value = '';
         $('txTags').value = '';
         $('txPaidBy').value = '';
@@ -1653,7 +1690,7 @@
         $('deleteTxBtn').classList.add('hidden');
       }
       document.querySelectorAll('.type-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-type') === currentTxType));
-      refreshCategoryOptions();
+      refreshCategoryOptions(existingTx ? (existingTx.category || '') : '');
       // Keep mobile modal minimal by default; auto-expand only when editing an entry that has extra details
       const moreEl = $('txMoreDetails');
       if (moreEl) {
@@ -2177,6 +2214,7 @@
     $('budManageCatsBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
     $('budManageFundsBtn').addEventListener('click', () => openManageCatsModal('event'));
     $('txManageCatsBtn').addEventListener('click', () => openManageCatsModal(currentTxType === 'Income' ? 'incomeCategory' : 'expenseCategory'));
+    if ($('txManageFundsBtn')) $('txManageFundsBtn').addEventListener('click', () => openManageCatsModal('event'));
     $('txManageTagsBtn').addEventListener('click', () => openManageCatsModal('tag'));
     document.querySelectorAll('[data-cat-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2192,7 +2230,7 @@
       btn.addEventListener('click', () => {
         currentTxType = btn.getAttribute('data-type');
         document.querySelectorAll('.type-btn').forEach((b) => b.classList.toggle('active', b === btn));
-        refreshCategoryOptions();
+        refreshCategoryOptions('');
       });
     });
 
