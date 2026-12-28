@@ -198,6 +198,7 @@
       pendingDesc: 'Pending (To Reimburse)',
       billRef: 'Bill Ref / No.',
       billPhoto: 'Bill Photo (Google Drive Upload)',
+      moreOptions: '+ More details (Fund, Tags, Bill photo, Notes)',
       takeUploadPhoto: 'Snap / Choose Photo',
       notes: 'Notes (Optional)',
       delete: 'Delete',
@@ -413,6 +414,7 @@
       pendingDesc: 'ബാക്കിയുണ്ട് (തിരികെ കൊടുക്കണം)',
       billRef: 'ബിൽ നമ്പർ / റഫറൻസ്',
       billPhoto: 'ബിൽ ഫോട്ടോ (Google Drive)',
+      moreOptions: '+ കൂടുതൽ വിവരങ്ങൾ (ഫണ്ട്, ടാഗ്, ബിൽ, നോട്ട്)',
       takeUploadPhoto: 'ഫോട്ടോ എടുക്കാം / തിരഞ്ഞെടുക്കാം',
       notes: 'കുറിപ്പുകൾ (ഐച്ഛികം)',
       delete: 'ഡിലീറ്റ്',
@@ -1615,6 +1617,12 @@
       }
       document.querySelectorAll('.type-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-type') === currentTxType));
       refreshCategoryOptions();
+      // Keep mobile modal minimal by default; auto-expand only when editing an entry that has extra details
+      const moreEl = $('txMoreDetails');
+      if (moreEl) {
+        const hasExtras = existingTx && (existingTx.tags || existingTx.billRef || existingTx.billPhotoUrl || stripClientTag(existingTx.notes));
+        moreEl.open = !!hasExtras;
+      }
       $('txModal').classList.remove('hidden');
       setTimeout(() => $('txAmount').focus(), 80);
     });

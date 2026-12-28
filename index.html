@@ -373,7 +373,7 @@
         <h2 id="txModalTitle" data-i18n="addTransaction">Add Transaction</h2>
         <button class="btn-close" data-close="txModal" type="button">&times;</button>
       </div>
-      <form id="txForm" class="modal-body">
+      <form id="txForm" class="modal-body tx-form-compact">
         <input type="hidden" id="txId" />
 
         <!-- Income / Expense Segmented Toggle -->
@@ -382,89 +382,99 @@
           <button type="button" class="type-btn income" data-type="Income" data-i18n="income">Income</button>
         </div>
 
-        <div class="form-grid-2">
-          <label class="field">
-            <span data-i18n="date">Date</span>
-            <input id="txDate" type="date" class="input" required />
-          </label>
+        <!-- Essential Row 1: Amount + Date -->
+        <div class="tx-row-amt-date">
           <label class="field">
             <span data-i18n="amount">Amount (₹)</span>
             <input id="txAmount" type="number" step="0.01" min="0.01" inputmode="decimal" class="input input-lg" placeholder="0.00" required />
           </label>
+          <label class="field">
+            <span data-i18n="date">Date</span>
+            <input id="txDate" type="date" class="input" required />
+          </label>
         </div>
 
-        <div class="form-grid-2">
-          <label class="field">
-            <span data-i18n="event">Fund / Program</span>
-            <input id="txEvent" list="eventsDatalist" class="input" required />
-            <datalist id="eventsDatalist"></datalist>
-          </label>
+        <!-- Essential Row 2: Description -->
+        <label class="field">
+          <span data-i18n="description">Description / Item</span>
+          <input id="txDescription" type="text" class="input" data-i18n-placeholder="descPlaceholder" placeholder="e.g., Paper cups, Tea, Donation..." required />
+        </label>
+
+        <!-- Essential Row 3: Category + Payment Mode -->
+        <div class="tx-row-2">
           <label class="field">
             <span class="label-row"><span data-i18n="category">Category</span><button type="button" class="inline-link-btn" id="txManageCatsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
             <input id="txCategory" list="categoriesDatalist" class="input" required />
             <datalist id="categoriesDatalist"></datalist>
           </label>
-        </div>
-
-        <div id="quickCatChips" class="chip-row"></div>
-
-        <label class="field">
-          <span data-i18n="description">Description / Item</span>
-          <input id="txDescription" type="text" class="input" data-i18n-placeholder="descPlaceholder" placeholder="e.g., Paper cups, Candles, Cake, Donation..." required />
-        </label>
-
-        <label class="field">
-          <span class="label-row"><span data-i18n="tagsLabel">Tags / Event Labels (comma separated)</span><button type="button" class="inline-link-btn" id="txManageTagsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
-          <input id="txTags" list="tagsDatalist" type="text" class="input" data-i18n-placeholder="tagsPlaceholder" placeholder="e.g., New Year Eve, Christmas Games" />
-          <datalist id="tagsDatalist"></datalist>
-          <div id="quickTagChips" class="chip-row mt-xs"></div>
-        </label>
-
-        <div class="form-grid-2">
           <label class="field">
-            <span data-i18n="paidBy">Paid By / Received From</span>
-            <input id="txPaidBy" list="membersDatalist" type="text" class="input" data-i18n-placeholder="paidByPlaceholder" placeholder="Member / Sponsor name" />
-            <datalist id="membersDatalist"></datalist>
-          </label>
-          <label class="field">
-            <span data-i18n="paymentMode">Payment Mode</span>
+            <span data-i18n="paymentMode">Mode</span>
             <select id="txMode" class="input"></select>
           </label>
         </div>
 
-        <div class="form-grid-2">
+        <div id="quickCatChips" class="chip-row chip-row-scroll"></div>
+
+        <!-- Essential Row 4: Paid By / Donor + Status -->
+        <div class="tx-row-2">
+          <label class="field">
+            <span data-i18n="paidBy">Paid By / From</span>
+            <input id="txPaidBy" list="membersDatalist" type="text" class="input" data-i18n-placeholder="paidByPlaceholder" placeholder="Member / Donor name" />
+            <datalist id="membersDatalist"></datalist>
+          </label>
           <label class="field">
             <span data-i18n="status">Status</span>
             <select id="txStatus" class="input">
-              <option value="Settled" data-i18n="settledDesc">Settled (Paid / Received)</option>
-              <option value="Pending" data-i18n="pendingDesc">Pending (To Reimburse)</option>
+              <option value="Settled" data-i18n="settled">Settled</option>
+              <option value="Pending" data-i18n="pending">Pending</option>
             </select>
           </label>
-          <label class="field">
-            <span data-i18n="billRef">Bill Ref / No.</span>
-            <input id="txBillRef" type="text" class="input" placeholder="B01, B02..." />
-          </label>
         </div>
 
-        <div class="field">
-          <span data-i18n="billPhoto">Bill Photo (Google Drive Upload)</span>
-          <div class="upload-row">
-            <label class="btn-secondary file-btn">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              <span data-i18n="takeUploadPhoto">Snap / Choose Photo</span>
-              <input id="txPhotoInput" type="file" accept="image/*" capture="environment" hidden />
+        <!-- Collapsible Optional Details (keeps mobile screen clean!) -->
+        <details id="txMoreDetails" class="tx-more">
+          <summary data-i18n="moreOptions">+ More details (Fund, Tags, Bill photo, Notes)</summary>
+          <div class="tx-more-body">
+            <div class="tx-row-2">
+              <label class="field">
+                <span data-i18n="event">Fund / Program</span>
+                <input id="txEvent" list="eventsDatalist" class="input" required />
+                <datalist id="eventsDatalist"></datalist>
+              </label>
+              <label class="field">
+                <span data-i18n="billRef">Bill Ref / No.</span>
+                <input id="txBillRef" type="text" class="input" placeholder="B01, B02..." />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="label-row"><span data-i18n="tagsLabel">Tags (comma separated)</span><button type="button" class="inline-link-btn" id="txManageTagsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
+              <input id="txTags" list="tagsDatalist" type="text" class="input" data-i18n-placeholder="tagsPlaceholder" placeholder="e.g., New Year Eve, Christmas Games" />
+              <datalist id="tagsDatalist"></datalist>
+              <div id="quickTagChips" class="chip-row mt-xs"></div>
             </label>
-            <span id="photoStatus" class="muted-note"></span>
+
+            <div class="field">
+              <span data-i18n="billPhoto">Bill Photo (Google Drive)</span>
+              <div class="upload-row">
+                <label class="btn-secondary file-btn btn-sm-pad">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  <span data-i18n="takeUploadPhoto">Snap / Choose Photo</span>
+                  <input id="txPhotoInput" type="file" accept="image/*" capture="environment" hidden />
+                </label>
+                <span id="photoStatus" class="muted-note"></span>
+              </div>
+              <input id="txBillPhotoUrl" type="url" class="input mt-xs" placeholder="https://drive.google.com/..." />
+            </div>
+
+            <label class="field">
+              <span data-i18n="notesBreakdown">Notes / Item Breakdown (Optional)</span>
+              <textarea id="txNotes" rows="2" class="input" data-i18n-placeholder="notesBreakdownPlaceholder" placeholder="e.g., Cups 50x2=100, Tea 20x15=300"></textarea>
+            </label>
           </div>
-          <input id="txBillPhotoUrl" type="url" class="input mt-xs" placeholder="https://drive.google.com/..." />
-        </div>
+        </details>
 
-        <label class="field">
-          <span data-i18n="notesBreakdown">Notes / Item Breakdown (Optional)</span>
-          <textarea id="txNotes" rows="3" class="input" data-i18n-placeholder="notesBreakdownPlaceholder" placeholder="e.g., Cups 50x2=100, Tea 20x15=300, Water 10x20=200 (toggle in Report to include/hide)"></textarea>
-        </label>
-
-        <div class="modal-footer">
+        <div class="modal-footer tx-sticky-footer">
           <button id="deleteTxBtn" type="button" class="btn-danger hidden" data-i18n="delete">Delete</button>
           <div class="spacer"></div>
           <button type="button" class="btn-secondary" data-close="txModal" data-i18n="cancel">Cancel</button>
