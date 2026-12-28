@@ -147,6 +147,13 @@
       pending: 'Pending',
       budgetPlanner: 'Budget Planner',
       addBudgetItem: '+ New Budget',
+      allocateCash: '⇄ Allocate Cash',
+      allocateTitle: 'Allocate from Cash in Hand',
+      allocFrom: 'From Fund',
+      allocTo: 'To Fund / Event',
+      allocExplain: 'Moves funds internally without changing your total church Cash in Hand or breaking reconciliation.',
+      allocConfirm: 'Allocate',
+      allocatedLbl: 'Funded',
       addBudgetItemTitle: 'New Budget',
       editBudgetItemTitle: 'Edit Budget',
       kpiPlannedBudget: 'Planned Budget',
@@ -364,6 +371,13 @@
       pending: 'ബാക്കിയുണ്ട്',
       budgetPlanner: 'ബജറ്റ് പ്ലാനർ',
       addBudgetItem: '+ പുതിയ ബജറ്റ്',
+      allocateCash: '⇄ ക്യാഷ് മാറ്റുക',
+      allocateTitle: 'കയ്യിലുള്ള ഫണ്ടിൽ നിന്ന് തുക മാറ്റുക',
+      allocFrom: 'ഏത് ഫണ്ടിൽ നിന്ന്',
+      allocTo: 'ഏത് ഫണ്ട് / ഇവന്റിലേക്ക്',
+      allocExplain: 'മൊത്തം കയ്യിലുള്ള തുക മാറാതെ തന്നെ ഒരു ഇവന്റിന്റെ ബജറ്റിലേക്ക് തുക മാറ്റാം (Balanced ✓).',
+      allocConfirm: 'തുക മാറ്റുക',
+      allocatedLbl: 'ലഭിച്ച ഫണ്ട്',
       addBudgetItemTitle: 'പുതിയ ബജറ്റ്',
       editBudgetItemTitle: 'ബജറ്റ് മാറ്റുക',
       kpiPlannedBudget: 'ആകെ ബജറ്റ്',
@@ -1335,11 +1349,14 @@
       }).join('');
       const gVar = gEst - gAct;
       const gPct = gEst > 0 ? Math.round((gAct / gEst) * 100) : 0;
+      const gFunded = state.transactions
+        .filter((tx) => tx.type === 'Income' && tx.event === ev)
+        .reduce((s, tx) => s + num(tx.income || tx.amount), 0);
       return `
         <div class="card budget-group">
           <div class="bud-group-head">
             <h3>${esc(term(ev))}</h3>
-            <span class="bud-group-totals">${fmt(gAct)} / ${fmt(gEst)} (${gPct}%) • <span class="${gVar < 0 ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(gVar))} ${esc(gVar < 0 ? t('overWord') : t('leftWord'))}</span></span>
+            <span class="bud-group-totals">${gFunded > 0 ? `<span style="color:var(--inc)">${esc(t('allocatedLbl'))}: ${fmt(gFunded)}</span> • ` : ''}${fmt(gAct)} / ${fmt(gEst)} (${gPct}%) • <span class="${gVar < 0 ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(gVar))} ${esc(gVar < 0 ? t('overWord') : t('leftWord'))}</span></span>
           </div>
           <div class="bud-cards-grid">${cards}</div>
         </div>
@@ -1397,6 +1414,7 @@
       if (amt <= 0) continue;
       const name = String(tx.paidBy || '').trim();
       const cat = String(tx.category || '').trim();
+      if (cat === 'Fund Allocation' || String(tx.paidBy || '').trim() === 'Treasury Transfer') continue;
       const isDonation = /donat|sponsor|pledge|tithe|gift/i.test(cat);
       if (!name && !isDonation) continue;
       const key = name || '(Anonymous Donor)';
@@ -1503,7 +1521,7 @@
     ` : '';
 
     const budgetSection = scopedBudgets.length ? `
-      <table class="rep-table">
+      <div class="rep-table-scroll"><table class="rep-table">
         <thead><tr><th>${esc(t('eventBudgetTitle'))}</th><th class="num">${esc(t('estBudget'))}</th><th class="num">${esc(t('actual'))}</th><th class="num">${esc(t('variance'))}</th><th class="num">%</th></tr></thead>
         <tbody>
           ${scopedBudgets.map((b) => {
@@ -1514,22 +1532,22 @@
             return `<tr><td><strong>${esc(term(b.category))}</strong> <small style="color:#64748b">(${esc(term(b.event))}${b.description ? ` — ${esc(b.description)}` : ''})</small></td><td class="num">${fmt(est)}</td><td class="num">${fmt(act)}</td><td class="num" style="color:${v < 0 ? 'var(--exp)' : 'var(--inc)'};font-weight:700">${fmt(v)}</td><td class="num">${pct}</td></tr>`;
           }).join('')}
         </tbody>
-      </table>
+      </table></div>
     ` : '';
 
-    const donorEntries = ctx.includeDonors ? Object.values(m.byMember).filter((x) => x.given > 0).sort((a, b) => b.given - a.given) : [];
+    const donorEntries = ctx.includeDonors ? Object.values(m.byMember).filter((x) => x.given > 0 && x.name !== 'Treasury Transfer').sort((a, b) => b.given - a.given) : [];
     const donorsSection = donorEntries.length ? `
-      <table class="rep-table">
+      <div class="rep-table-scroll"><table class="rep-table">
         <thead><tr><th class="th-inc">${esc(t('donorsReportTitle'))}</th><th class="num th-inc">${esc(t('amount'))}</th></tr></thead>
         <tbody>
           ${donorEntries.map((d) => `<tr><td>${esc(d.name)}</td><td class="num">${fmt(d.given)}</td></tr>`).join('')}
           <tr class="rep-total"><td>${esc(t('total'))} (${donorEntries.length})</td><td class="num">${fmt(donorEntries.reduce((sum, d) => sum + d.given, 0))}</td></tr>
         </tbody>
-      </table>
+      </table></div>
     ` : '';
 
     const itemizedSection = (ctx.includeTx && ctx.filteredTx.length) ? `
-      <table class="rep-table">
+      <div class="rep-table-scroll"><table class="rep-table">
         <thead><tr><th>${esc(t('date'))}</th><th>${esc(t('itemizedTxTitle'))}</th><th>${esc(t('paidBy'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th></tr></thead>
         <tbody>
           ${ctx.filteredTx.map((tx) => {
@@ -1551,7 +1569,7 @@
             <td class="num">${fmt(m.totalExpense)}</td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
     ` : '';
 
     $('printableReport').innerHTML = `
@@ -1607,16 +1625,16 @@
           </table>
         </div>
         ${!ctx.scope && !ctx.category && !ctx.tag && Object.values(m.byEvent).some((e) => e.income > 0 || e.expense > 0) ? `
-        <table class="rep-table">
+        <div class="rep-table-scroll"><table class="rep-table">
           <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th><th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
           <tbody>
             ${Object.values(m.byEvent).filter((e) => e.income > 0 || e.expense > 0).map((e) => `<tr><td><strong>${esc(term(e.event))}</strong></td><td class="num" style="color:var(--inc)">${fmt(e.income)}</td><td class="num" style="color:var(--exp)">${fmt(e.expense)}</td><td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income - e.expense)}</strong></td></tr>`).join('')}
             <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td><td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
           </tbody>
-        </table>` : ''}
+        </table></div>` : ''}
         ${budgetSection}
         ${ctx.includeOpening ? `
-        <table class="rep-table">
+        <div class="rep-table-scroll"><table class="rep-table">
           <thead><tr><th colspan="2">${esc(t('reconTitle'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
           <tbody>
             ${Object.values(m.byMode).map((md) => `<tr><td colspan="2">${esc(term(md.mode))} (${esc(t('fundsInHandPrefix'))})</td><td class="num">${fmt(md.fundsInHand)}</td></tr>`).join('')}
@@ -1624,8 +1642,8 @@
             <tr><td colspan="2">${esc(t('lessPending'))}</td><td class="num">−${fmt(m.pendingExpense)}</td></tr>
             <tr class="rep-total"><td>${esc(t('netAfterReimb'))}</td><td style="text-align:center"><span class="rep-check-pill ${m.balanced ? 'ok' : 'warn'}">${esc(m.balanced ? t('balanced') : t('checkDiff'))}</span></td><td class="num">${fmt(m.fundsInHand - m.pendingExpense)}</td></tr>
           </tbody>
-        </table>` : ''}
-        ${pendingMembers.length ? `<table class="rep-table"><thead><tr><th class="th-pend">${esc(t('pendingDuesList'))}</th><th class="num th-pend">${esc(t('amount'))}</th></tr></thead><tbody>${pendingMembers.map((mb) => `<tr><td>${esc(mb.name)}</td><td class="num">${fmt(mb.pending)}</td></tr>`).join('')}</tbody></table>` : ''}
+        </table></div>` : ''}
+        ${pendingMembers.length ? `<div class="rep-table-scroll"><table class="rep-table"><thead><tr><th class="th-pend">${esc(t('pendingDuesList'))}</th><th class="num th-pend">${esc(t('amount'))}</th></tr></thead><tbody>${pendingMembers.map((mb) => `<tr><td>${esc(mb.name)}</td><td class="num">${fmt(mb.pending)}</td></tr>`).join('')}</tbody></table></div>` : ''}
         ${donorsSection}
         ${itemizedSection}
         <div class="rep-sigs">
@@ -1935,6 +1953,101 @@
     await syncWrite({ action: 'manageList', listType: activeCatListType, op: 'delete', oldValue: oldVal }, t('deleted'));
   }
 
+  function openAllocateModal() {
+    requireEditAccess(() => {
+      const m = computeMetrics();
+      $('allocFundsStrip').innerHTML = Object.values(m.byMode).map((md) =>
+        `<div><small>${esc(term(md.mode))}</small><strong>${fmt(md.fundsInHand)}</strong></div>`
+      ).join('');
+      const evOpts = state.lists.events.map((e) => `<option value="${esc(e)}">${esc(term(e))}</option>`).join('');
+      $('allocFromFund').innerHTML = evOpts;
+      $('allocToFund').innerHTML = evOpts;
+      $('allocFromFund').value = state.lists.events[0] || 'General Fund';
+      $('allocToFund').value = state.lists.events[1] || state.lists.events[0] || 'General Fund';
+      $('allocMode').innerHTML = state.lists.paymentModes.map((pm) => `<option value="${esc(pm)}">${esc(term(pm))}</option>`).join('');
+      $('allocDate').value = todayIso();
+      $('allocAmount').value = '';
+      $('allocNote').value = '';
+      $('allocateModal').classList.remove('hidden');
+      setTimeout(() => $('allocAmount').focus(), 80);
+    });
+  }
+
+  async function handleSaveAllocation(e) {
+    e.preventDefault();
+    const fromFund = $('allocFromFund').value;
+    const toFund = $('allocToFund').value;
+    const amount = num($('allocAmount').value);
+    const mode = $('allocMode').value || 'Cash';
+    const date = $('allocDate').value || todayIso();
+    const note = $('allocNote').value.trim();
+
+    if (amount <= 0) { showToast('Enter a valid amount'); return; }
+    if (fromFund === toFund) { showToast('Choose two different funds to allocate between.'); return; }
+
+    const m = computeMetrics();
+    const avail = (m.byMode[mode] && m.byMode[mode].fundsInHand) || 0;
+    if (amount > avail && !confirm(`Selected ${mode} balance is ${fmt(avail)}. Allocate ${fmt(amount)} anyway?`)) return;
+
+    const btn = $('saveAllocBtn');
+    btn.disabled = true;
+    try {
+      const stamp = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      const outTx = {
+        id: nextId('TXN-', state.transactions, 4),
+        clientId: 'alloc_out_' + stamp,
+        date,
+        type: 'Expense',
+        event: fromFund,
+        category: 'Fund Allocation',
+        description: `Allocated to ${toFund}`,
+        paidBy: 'Treasury Transfer',
+        paymentMode: mode,
+        income: 0,
+        expense: amount,
+        billRef: '',
+        billPhotoUrl: '',
+        status: 'Settled',
+        notes: note || `Internal transfer from ${fromFund} to ${toFund}`,
+        tags: 'Internal Transfer',
+        updatedAt: new Date().toISOString()
+      };
+      state.transactions.push(outTx);
+
+      const inTx = {
+        id: nextId('TXN-', state.transactions, 4),
+        clientId: 'alloc_in_' + stamp,
+        date,
+        type: 'Income',
+        event: toFund,
+        category: 'Fund Allocation',
+        description: `Allocated from ${fromFund}`,
+        paidBy: 'Treasury Transfer',
+        paymentMode: mode,
+        income: amount,
+        expense: 0,
+        billRef: '',
+        billPhotoUrl: '',
+        status: 'Settled',
+        notes: note || `Internal transfer from ${fromFund} to ${toFund}`,
+        tags: 'Internal Transfer',
+        updatedAt: new Date().toISOString()
+      };
+      state.transactions.push(inTx);
+
+      if (!Array.isArray(state.lists.tags)) state.lists.tags = [];
+      ensureListItem(state.lists.tags, 'Internal Transfer');
+      saveState();
+      $('allocateModal').classList.add('hidden');
+      renderAll();
+
+      await syncWrite({ action: 'addTransaction', transaction: outTx });
+      await syncWrite({ action: 'addTransaction', transaction: inTx });
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function handleMarkSettled(member) {
     requireEditAccess(async () => {
       const targetIds = state.transactions
@@ -2186,6 +2299,8 @@
     $('quickIncomeBtn').addEventListener('click', () => openTxModal('Income'));
     $('quickExpenseBtn').addEventListener('click', () => openTxModal('Expense'));
     $('addBudgetBtn').addEventListener('click', () => openBudgetModal(null));
+    if ($('allocateCashBtn')) $('allocateCashBtn').addEventListener('click', openAllocateModal);
+    if ($('allocateForm')) $('allocateForm').addEventListener('submit', handleSaveAllocation);
     $('addDonationBtn').addEventListener('click', () => {
       openTxModal('Income');
       setTimeout(() => {
