@@ -1046,11 +1046,6 @@
     sel.innerHTML = list.map((c) => `<option value="${esc(c)}">${esc(term(c))}</option>`).join('');
     if (keepVal && list.includes(keepVal)) sel.value = keepVal;
     else if (list.length) sel.value = list[0];
-
-    $('quickCatChips').innerHTML = cats.slice(0, 8).map((c) => `<button type="button" class="q-chip" data-cat="${esc(c)}">${esc(term(c))}</button>`).join('');
-    $('quickCatChips').querySelectorAll('.q-chip').forEach((chip) => {
-      chip.addEventListener('click', () => { $('txCategory').value = chip.getAttribute('data-cat'); });
-    });
     renderQuickTagChips();
   }
 
