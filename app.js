@@ -1,0 +1,1735 @@
+/* ==========================================================================
+   Church Accounts Manager — Progressive Web App (PWA)
+   Reusable for ANY church, parish, or wing (Main Church, Youth Movement,
+   Sunday School, Choir, Women's Fellowship, etc.).
+   Default language: English | One-click Malayalam toggle (മലയാളം)
+   Initial state: Completely blank (ready for real data)
+   Backend: Google Sheets + Apps Script (Code.gs) with Offline Outbox Queue
+   ========================================================================== */
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'church_accounts_state_v2';
+  const CONFIG_KEY = 'church_accounts_config_v2';
+
+  // -------------------------------------------------------------------------
+  // Default Blank Generic Schema (matches Church_Accounts.xlsx exactly)
+  // -------------------------------------------------------------------------
+  const DEFAULT_FUNDS = [
+    'General Fund',
+    'Programs & Events',
+    'Building & Maintenance',
+    'Charity & Welfare'
+  ];
+  const DEFAULT_INC_CATS = [
+    'Offertory / Collection', 'Tithe / Monthly Pledge', 'Donation',
+    'Sponsorship', 'Fundraising / Event Income', 'Membership Fee',
+    'Grant / Special Fund', 'Other Income'
+  ];
+  const DEFAULT_EXP_CATS = [
+    'Programs & Events', 'Food & Refreshments', 'Prizes & Gifts',
+    'Supplies & Materials', 'Decorations', 'Sound & Lighting',
+    'Printing & Stationery', 'Utilities & Maintenance', 'Charity & Welfare',
+    'Transport', 'Honorarium / Salaries', 'Other Expense'
+  ];
+  const DEFAULT_PAY_MODES = ['Cash', 'GPay / UPI', 'Bank'];
+
+  function createEmptyState() {
+    return {
+      settings: {
+        church_name: '',
+        movement_name: 'Parish / Organization',
+        report_title: 'Income & Expense Statement',
+        period_from: '2026-01-01',
+        period_to: '2026-12-31',
+        signatory_1_role: 'Vicar / President',
+        signatory_1_name: '',
+        signatory_2_role: 'Secretary',
+        signatory_2_name: '',
+        signatory_3_role: 'Treasurer',
+        signatory_3_name: '',
+        opening_cash: 0,
+        opening_gpay: 0,
+        opening_bank: 0,
+        require_pin_for_view: false,
+        currency_symbol: '₹',
+        hasPin: false,
+        canEdit: true
+      },
+      lists: {
+        events: DEFAULT_FUNDS.slice(),
+        incomeCategories: DEFAULT_INC_CATS.slice(),
+        expenseCategories: DEFAULT_EXP_CATS.slice(),
+        paymentModes: DEFAULT_PAY_MODES.slice(),
+        members: []
+      },
+      transactions: [],
+      budgets: [],
+      syncedAt: null
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Bilingual Dictionary (English default + Malayalam toggle)
+  // -------------------------------------------------------------------------
+  const I18N = {
+    en: {
+      install: 'Install',
+      syncNow: 'Sync Now',
+      connect: 'Connect',
+      connectBanner: 'Working in Local Mode. Connect your Google Sheet URL in Settings for live multi-user sync.',
+      pinRequiredTitle: 'Committee PIN Required',
+      pinRequiredDesc: 'Enter the Committee PIN set in Google Sheet Settings to view these accounts.',
+      unlock: 'Unlock',
+      navDashboard: 'Dashboard',
+      navHome: 'Home',
+      navTransactions: 'Ledger',
+      navBudget: 'Budget',
+      navSettlements: 'Settlements',
+      navSettleShort: 'Dues',
+      navReport: 'Report',
+      kpiNetBalance: 'Net Balance',
+      kpiTotalIncome: 'Total Income',
+      kpiTotalExpense: 'Total Expense',
+      kpiPending: 'Pending Reimburse',
+      openingPrefix: 'Opening',
+      fundsInHandPrefix: 'Funds in hand',
+      entries: 'entries',
+      addIncome: 'Add Income',
+      addExpense: 'Add Expense',
+      eventSummary: 'Fund / Program Summary',
+      viewBudgets: 'Budget →',
+      fundsByMode: 'Actual Funds in Hand',
+      chartEventCompare: 'Income vs Expense by Fund / Program',
+      chartExpCategory: 'Expense Breakdown',
+      recentTx: 'Recent Transactions',
+      seeAll: 'See all →',
+      searchPlaceholder: 'Search description, person, bill ref...',
+      allEvents: 'All Funds / Programs',
+      allTypes: 'All Types',
+      allStatuses: 'All Statuses',
+      allModes: 'All Modes',
+      income: 'Income',
+      expense: 'Expense',
+      settled: 'Settled',
+      pending: 'Pending',
+      budgetPlanner: 'Budgeting & Variance Planner',
+      addBudgetItem: '+ Add Budget Item',
+      addBudgetItemTitle: 'Add Budget Item',
+      editBudgetItemTitle: 'Edit Budget Item',
+      kpiPlannedBudget: 'Planned Budget',
+      kpiActualSpent: 'Actual Spent',
+      kpiRemainingBudget: 'Remaining / Over',
+      kpiBudgetProgress: 'Overall Usage',
+      autoMatchedNote: 'Auto-matched by Fund + Category',
+      withinBudget: 'Within Budget',
+      overBudget: 'Over Budget',
+      noBudgetYet: 'No budget items yet',
+      noBudgetSub: 'Tap "+ Add Budget Item" to plan budgets for any fund, program, or event.',
+      budDescPlaceholder: 'e.g., Annual program expenses, Sound system...',
+      budgetHint: 'Add planned budgets for any Fund, Program, or Event. Actual expenses pull automatically from your Ledger.',
+      itemsLabel: 'items',
+      usedLabel: 'used',
+      totalPendingReimburse: 'Total Pending Reimbursement',
+      settleDesc: 'Expenses paid from members\' pockets not yet reimbursed by treasury.',
+      markSettled: 'Mark Settled',
+      clear: 'Clear',
+      spent: 'Spent',
+      contributed: 'Given',
+      printPdf: 'Print / Save PDF',
+      copyWhatsapp: 'Copy WhatsApp Summary',
+      exportCsv: 'Export CSV (Excel)',
+      backupJson: 'Backup JSON',
+      importJson: 'Restore JSON',
+      addTransaction: 'Add Transaction',
+      editTransaction: 'Edit Transaction',
+      date: 'Date',
+      amount: 'Amount (₹)',
+      event: 'Fund / Program',
+      category: 'Category',
+      description: 'Description / Item',
+      descPlaceholder: 'e.g., Collection, Supplies, Hall decor, Donation...',
+      paidBy: 'Paid By / Received From',
+      paidByPlaceholder: 'Member / Sponsor / Donor name',
+      paymentMode: 'Payment Mode',
+      status: 'Status',
+      settledDesc: 'Settled (Paid / Received)',
+      pendingDesc: 'Pending (To Reimburse)',
+      billRef: 'Bill Ref / No.',
+      billPhoto: 'Bill Photo (Google Drive Upload)',
+      takeUploadPhoto: 'Snap / Choose Photo',
+      notes: 'Notes (Optional)',
+      delete: 'Delete',
+      cancel: 'Cancel',
+      save: 'Save',
+      settingsTitle: 'Settings & Google Sheets Sync',
+      gsConnection: 'Google Sheets Connection',
+      webAppUrl: 'Apps Script Web App URL',
+      committeePin: 'Committee PIN (for Editing)',
+      setNewPin: 'Set / Change Committee PIN (Saved in Sheet)',
+      requirePinView: 'Require PIN to View Accounts?',
+      connectSync: 'Connect & Sync',
+      disconnect: 'Local Only',
+      orgDetails: 'Church & Report Details',
+      churchName: 'Church / Parish Name',
+      movementName: 'Organization / Wing',
+      periodFrom: 'Period From',
+      periodTo: 'Period To',
+      reportTitle: 'Report Title',
+      openingBalances: 'Opening Balances (₹)',
+      modeCash: 'Cash',
+      modeGpay: 'GPay / UPI',
+      modeBank: 'Bank',
+      signatories: 'Report Signatories',
+      sig1Role: 'Role 1',
+      sig1Name: 'Name 1',
+      sig2Role: 'Role 2',
+      sig2Name: 'Name 2',
+      sig3Role: 'Role 3',
+      sig3Name: 'Name 3',
+      clearLocal: 'Clear Local Data',
+      saveSettings: 'Save Settings',
+      enterCommitteePin: 'Enter Committee PIN',
+      editPinNote: 'Editing requires the Committee PIN configured in Google Sheet Settings.',
+      verify: 'Verify',
+      local: 'Local',
+      live: 'Live',
+      offline: 'Offline',
+      syncing: 'Syncing...',
+      emptyTxTitle: 'No transactions yet',
+      emptyTxSub: 'Tap "+ Add Income" or "− Add Expense" to enter your first entry or bill.',
+      emptyChart: 'Add transactions to see charts here.',
+      emptySettle: 'No member expenses recorded yet.',
+      net: 'Net',
+      bal: 'Balance',
+      estBudget: 'Budget',
+      actual: 'Actual',
+      variance: 'Variance',
+      planItem: 'Item / Plan',
+      total: 'TOTAL',
+      receipts: 'Receipts (Income & Opening)',
+      payments: 'Payments (Expenses & Closing)',
+      openingBal: 'Opening Balance',
+      incByCat: 'Income by Category',
+      expByCat: 'Expenses by Category',
+      closingNet: 'Closing Net Balance (Accrual)',
+      totReceipts: 'Total Receipts',
+      totPayments: 'Total Payments & Closing',
+      reconTitle: 'Funds & Reconciliation Check',
+      lessPending: 'Less: Pending Member Reimbursements',
+      netAfterReimb: 'Net Closing Balance (After Reimbursements)',
+      balanced: 'BALANCED ✓',
+      checkDiff: 'CHECK DIFF',
+      pendingDuesList: 'Pending Member Reimbursements',
+      viewBill: 'Bill',
+      reportScope: 'Report Scope (Full / Single Event)',
+      datePreset: 'Date Range',
+      presetAll: 'All Dates (Full)',
+      presetPeriod: 'Settings Period',
+      presetThisYear: 'This Year',
+      presetThisMonth: 'This Month',
+      presetCustom: 'Custom Range',
+      includeTxList: 'Include itemized transaction list',
+      allFundsCombined: 'All Funds & Programs (Combined)',
+      itemizedTxTitle: 'Itemized Transactions',
+      eventBudgetTitle: 'Budget vs Actual',
+      confirmDelete: 'Delete this transaction?',
+      confirmDeleteBudget: 'Delete this budget item?',
+      confirmClear: 'Clear ALL local data on this device? (Does not delete Google Sheet data.)',
+      saved: 'Saved!',
+      deleted: 'Deleted',
+      synced: 'Synced with Google Sheet!',
+      copiedWa: 'WhatsApp summary copied!',
+      queuedOffline: 'Saved offline — will sync when online.',
+      outboxMsg: 'pending change(s) waiting to sync to Google Sheet.',
+      accountsSub: 'Accounts Manager',
+      langBtn: 'മല'
+    },
+    ml: {
+      install: 'ഇൻസ്റ്റാൾ',
+      syncNow: 'സിങ്ക് ചെയ്യുക',
+      connect: 'കണക്ട്',
+      connectBanner: 'ഇപ്പോൾ ലോക്കൽ മോഡിലാണ്. എല്ലാവർക്കും ലൈവായി കാണാൻ Settings-ൽ Google Sheet ലിങ്ക് ചേർക്കുക.',
+      pinRequiredTitle: 'കമ്മിറ്റി PIN ആവശ്യമാണ്',
+      pinRequiredDesc: 'കണക്കുകൾ കാണാൻ Google Sheet Settings-ൽ വെച്ചിട്ടുള്ള കമ്മിറ്റി PIN നൽകുക.',
+      unlock: 'തുറക്കുക',
+      navDashboard: 'ഡാഷ്‌ബോർഡ്',
+      navHome: 'ഹോം',
+      navTransactions: 'വരവ്-ചെലവ്',
+      navBudget: 'ബജറ്റ്',
+      navSettlements: 'തിരികെ നൽകാൻ',
+      navSettleShort: 'ബാക്കി',
+      navReport: 'റിപ്പോർട്ട്',
+      kpiNetBalance: 'നീക്കിയിരിപ്പ്',
+      kpiTotalIncome: 'ആകെ വരവ്',
+      kpiTotalExpense: 'ആകെ ചെലവ്',
+      kpiPending: 'തിരികെ കൊടുക്കാനുള്ളത്',
+      openingPrefix: 'തുടക്ക ബാലൻസ്',
+      fundsInHandPrefix: 'കയ്യിലുള്ള ആകെ തുക',
+      entries: 'എൻട്രികൾ',
+      addIncome: 'വരവ് ചേർക്കുക',
+      addExpense: 'ചെലവ് ചേർക്കുക',
+      eventSummary: 'ഫണ്ട് / പ്രോഗ്രാം സംഗ്രഹം',
+      viewBudgets: 'ബജറ്റ് →',
+      fundsByMode: 'കയ്യിലുള്ള തുക (മോഡ് അനുസരിച്ച്)',
+      chartEventCompare: 'ഫണ്ട് അനുസരിച്ച് വരവ് vs ചെലവ്',
+      chartExpCategory: 'ചെലവുകളുടെ വിഭജനം',
+      recentTx: 'സമീപകാല ഇടപാടുകൾ',
+      seeAll: 'എല്ലാം കാണുക →',
+      searchPlaceholder: 'വിവരമോ പേരോ ബിൽ നമ്പറോ തിരയുക...',
+      allEvents: 'എല്ലാ ഫണ്ടുകളും',
+      allTypes: 'വരവ് & ചെലവ്',
+      allStatuses: 'എല്ലാ സ്റ്റാറ്റസും',
+      allModes: 'എല്ലാ രീതികളും',
+      income: 'വരവ്',
+      expense: 'ചെലവ്',
+      settled: 'തീർത്തു',
+      pending: 'ബാക്കിയുണ്ട്',
+      budgetPlanner: 'ബജറ്റിംഗ് & വേരിയൻസ് പ്ലാനർ',
+      addBudgetItem: '+ ബജറ്റ് ചേർക്കുക',
+      addBudgetItemTitle: 'പുതിയ ബജറ്റ് ചേർക്കുക',
+      editBudgetItemTitle: 'ബജറ്റ് എഡിറ്റ് ചെയ്യുക',
+      kpiPlannedBudget: 'ആകെ ബജറ്റ്',
+      kpiActualSpent: 'ചെലവഴിച്ചത്',
+      kpiRemainingBudget: 'ബാക്കി / അധികം',
+      kpiBudgetProgress: 'മൊത്തം ഉപയോഗം',
+      autoMatchedNote: 'ഫണ്ട് + കാറ്റഗറി വഴി ഓട്ടോ-മാച്ച്',
+      withinBudget: 'ബജറ്റിനുള്ളിൽ',
+      overBudget: 'ബജറ്റിനേക്കാൾ കൂടുതൽ',
+      noBudgetYet: 'ബജറ്റ് ഇനങ്ങളൊന്നും ചേർത്തിട്ടില്ല',
+      noBudgetSub: 'ഏത് ഫണ്ടിനും പ്രോഗ്രാമിനും ബജറ്റ് പ്ലാൻ ചെയ്യാൻ "+ ബജറ്റ് ചേർക്കുക" അമർത്തുക.',
+      budDescPlaceholder: 'ഉദാ: വാർഷിക പ്രോഗ്രാം ചെലവ്, സൗണ്ട് സിസ്റ്റം...',
+      budgetHint: 'ഏത് ഫണ്ടിനും പ്രോഗ്രാമിനും ബജറ്റ് ചേർക്കാം. ശരിക്കുള്ള ചെലവ് ഓട്ടോമാറ്റിക്കായി അപ്‌ഡേറ്റ് ആകും.',
+      itemsLabel: 'ഇനങ്ങൾ',
+      usedLabel: 'ഉപയോഗിച്ചു',
+      totalPendingReimburse: 'തിരികെ കൊടുക്കാനുള്ള ആകെ തുക',
+      settleDesc: 'അംഗങ്ങൾ സ്വന്തം കയ്യിൽ നിന്ന് മുടക്കിയിട്ട് ട്രഷററിൽ നിന്ന് ഇനിയും തിരികെ കിട്ടാനുള്ള ചെലവുകൾ.',
+      markSettled: 'തീർത്തു എന്നാക്കുക',
+      clear: 'ക്ലിയർ',
+      spent: 'ചെലവഴിച്ചത്',
+      contributed: 'നൽകിയത്',
+      printPdf: 'പ്രിന്റ് / PDF സേവ്',
+      copyWhatsapp: 'WhatsApp സമ്മറി കോപ്പി',
+      exportCsv: 'Excel CSV എക്‌സ്‌പോർട്ട്',
+      backupJson: 'ബാക്കപ്പ് JSON',
+      importJson: 'റീസ്റ്റോർ JSON',
+      addTransaction: 'പുതിയ എൻട്രി ചേർക്കുക',
+      editTransaction: 'എൻട്രി എഡിറ്റ് ചെയ്യുക',
+      date: 'തീയതി',
+      amount: 'തുക (₹)',
+      event: 'ഫണ്ട് / പ്രോഗ്രാം',
+      category: 'കാറ്റഗറി',
+      description: 'വിവരണം / സാധനം',
+      descPlaceholder: 'ഉദാ: സ്തോത്രകാഴ്ച, സാമഗ്രികൾ, ഭക്ഷണം, സംഭാവന...',
+      paidBy: 'മുടക്കിയത് / തന്നത്',
+      paidByPlaceholder: 'അംഗം / സ്പോൺസർ / ദാതാവിന്റെ പേര്',
+      paymentMode: 'പേയ്‌മെന്റ് രീതി',
+      status: 'സ്റ്റാറ്റസ്',
+      settledDesc: 'തീർത്തു (Paid / Received)',
+      pendingDesc: 'ബാക്കിയുണ്ട് (തിരികെ കൊടുക്കണം)',
+      billRef: 'ബിൽ നമ്പർ / റഫറൻസ്',
+      billPhoto: 'ബിൽ ഫോട്ടോ (Google Drive)',
+      takeUploadPhoto: 'ഫോട്ടോ എടുക്കാം / തിരഞ്ഞെടുക്കാം',
+      notes: 'കുറിപ്പുകൾ (ഐച്ഛികം)',
+      delete: 'ഡിലീറ്റ്',
+      cancel: 'റദ്ദാക്കുക',
+      save: 'സേവ് ചെയ്യുക',
+      settingsTitle: 'സെറ്റിംഗ്സ് & Google Sheets സിങ്ക്',
+      gsConnection: 'Google Sheets കണക്ഷൻ',
+      webAppUrl: 'Apps Script Web App URL',
+      committeePin: 'കമ്മിറ്റി PIN (എഡിറ്റ് ചെയ്യാൻ)',
+      setNewPin: 'കമ്മിറ്റി PIN മാറ്റാൻ / സെറ്റ് ചെയ്യാൻ',
+      requirePinView: 'കണക്കുകൾ കാണാനും PIN വേണോ?',
+      connectSync: 'കണക്ട് & സിങ്ക്',
+      disconnect: 'ലോക്കൽ മാത്രം',
+      orgDetails: 'പള്ളി & റിപ്പോർട്ട് വിവരങ്ങൾ',
+      churchName: 'പള്ളിയുടെ / ഇടവകയുടെ പേര്',
+      movementName: 'വിഭാഗം / സംഘടന (Wing)',
+      periodFrom: 'തീയതി മുതൽ',
+      periodTo: 'തീയതി വരെ',
+      reportTitle: 'റിപ്പോർട്ട് തലക്കെട്ട്',
+      openingBalances: 'തുടക്ക ബാലൻസ് (₹)',
+      modeCash: 'ക്യാഷ്',
+      modeGpay: 'GPay / UPI',
+      modeBank: 'ബാങ്ക്',
+      signatories: 'ഒപ്പുവെക്കുന്നവർ',
+      sig1Role: 'സ്ഥാനം 1',
+      sig1Name: 'പേര് 1',
+      sig2Role: 'സ്ഥാനം 2',
+      sig2Name: 'പേര് 2',
+      sig3Role: 'സ്ഥാനം 3',
+      sig3Name: 'പേര് 3',
+      clearLocal: 'ലോക്കൽ ഡേറ്റ കളയുക',
+      saveSettings: 'സെറ്റിംഗ്സ് സേവ്',
+      enterCommitteePin: 'കമ്മിറ്റി PIN നൽകുക',
+      editPinNote: 'എഡിറ്റ് ചെയ്യാൻ Google Sheet Settings-ലെ കമ്മിറ്റി PIN നൽകുക.',
+      verify: 'പരിശോധിക്കുക',
+      local: 'ലോക്കൽ',
+      live: 'ലൈവ്',
+      offline: 'ഓഫ്‌ലൈൻ',
+      syncing: 'സിങ്ക്...',
+      emptyTxTitle: 'കണക്കുകൾ ഒന്നും ചേർത്തിട്ടില്ല',
+      emptyTxSub: 'ആദ്യത്തെ എൻട്രിയോ ബില്ലോ ചേർക്കാൻ "+ വരവ് ചേർക്കുക" അല്ലെങ്കിൽ "− ചെലവ് ചേർക്കുക" അമർത്തുക.',
+      emptyChart: 'ചാർട്ട് കാണാൻ കുറച്ച് എൻട്രികൾ ചേർക്കുക.',
+      emptySettle: 'ഇതുവരെ അംഗങ്ങളുടെ ചെലവുകൾ ചേർത്തിട്ടില്ല.',
+      net: 'ബാക്കി',
+      bal: 'നീക്കിയിരിപ്പ്',
+      estBudget: 'ബജറ്റ്',
+      actual: 'ശരിക്കുള്ളത്',
+      variance: 'വ്യത്യാസം',
+      planItem: 'വിവരം / പ്ലാൻ',
+      total: 'ആകെ',
+      receipts: 'വരവുകൾ (Receipts & Opening)',
+      payments: 'ചെലവുകളും ബാക്കിയും (Payments)',
+      openingBal: 'തുടക്ക ബാലൻസ്',
+      incByCat: 'വരവുകൾ (കാറ്റഗറി അനുസരിച്ച്)',
+      expByCat: 'ചെലവുകൾ (കാറ്റഗറി അനുസരിച്ച്)',
+      closingNet: 'നീക്കിയിരിപ്പ് (Closing Net Balance)',
+      totReceipts: 'ആകെ വരവുകൾ',
+      totPayments: 'ആകെ ചെലവും നീക്കിയിരിപ്പും',
+      reconTitle: 'ഫണ്ട് & റീകൺസിലിയേഷൻ പരിശോധന',
+      lessPending: 'കുറയ്ക്കേണ്ടത്: തിരികെ കൊടുക്കാനുള്ള തുക',
+      netAfterReimb: 'യഥാർത്ഥ നീക്കിയിരിപ്പ്',
+      balanced: 'ശരിയാണ് ✓',
+      checkDiff: 'വ്യത്യാസമുണ്ട്',
+      pendingDuesList: 'തിരികെ കൊടുക്കാനുള്ളവരുടെ ലിസ്റ്റ്',
+      viewBill: 'ബിൽ',
+      reportScope: 'റിപ്പോർട്ട് പരിധി (മുഴുവൻ / ഒരൊറ്റ ഇവന്റ്)',
+      datePreset: 'തീയതി പരിധി',
+      presetAll: 'എല്ലാ തീയതികളും',
+      presetPeriod: 'Settings കാലയളവ്',
+      presetThisYear: 'ഈ വർഷം',
+      presetThisMonth: 'ഈ മാസം',
+      presetCustom: 'തീയതി തിരഞ്ഞെടുക്കാം',
+      includeTxList: 'വിശദമായ ഇടപാട് പട്ടിക ഉൾപ്പെടുത്തുക',
+      allFundsCombined: 'എല്ലാ ഫണ്ടുകളും (മൊത്തം / വാർഷികം)',
+      itemizedTxTitle: 'വിശദമായ വരവ്-ചെലവ് പട്ടിക',
+      eventBudgetTitle: 'ബജറ്റ് vs ശരിക്കുള്ള ചെലവ്',
+      confirmDelete: 'ഈ എൻട്രി ഡിലീറ്റ് ചെയ്യണോ?',
+      confirmDeleteBudget: 'ഈ ബജറ്റ് ഇനം ഡിലീറ്റ് ചെയ്യണോ?',
+      confirmClear: 'ഈ ഫോണിലെ ലോക്കൽ ഡേറ്റ മുഴുവൻ കളയണോ? (Google Sheet-ലെ ഡേറ്റ പോകില്ല.)',
+      saved: 'സേവ് ചെയ്തു!',
+      deleted: 'ഡിലീറ്റ് ചെയ്തു',
+      synced: 'Google Sheet-മായി സിങ്ക് ചെയ്തു!',
+      copiedWa: 'WhatsApp സമ്മറി കോപ്പി ചെയ്തു!',
+      queuedOffline: 'ഓഫ്‌ലൈനിൽ സേവ് ചെയ്തു — നെറ്റ് കിട്ടുമ്പോൾ സിങ്ക് ആകും.',
+      outboxMsg: 'മാറ്റങ്ങൾ Google Sheet-ലേക്ക് സിങ്ക് ചെയ്യാൻ ബാക്കിയുണ്ട്.',
+      accountsSub: 'വരവ്-ചെലവ് കണക്കുകൾ',
+      langBtn: 'EN'
+    }
+  };
+
+  const TERM_ML = {
+    'General Fund': 'പൊതു ഫണ്ട്',
+    'Programs & Events': 'പ്രോഗ്രാമുകളും ഇവന്റുകളും',
+    'Building & Maintenance': 'കെട്ടിടം & അറ്റകുറ്റപ്പണി',
+    'Charity & Welfare': 'സേവനം & ജീവകാരുണ്യം',
+    'Offertory / Collection': 'സ്തോത്രകാഴ്ച / പിരിവ്',
+    'Tithe / Monthly Pledge': 'ദശാംശം / മാസവരി',
+    'Donation': 'സംഭാവന',
+    'Sponsorship': 'സ്പോൺസർഷിപ്പ്',
+    'Fundraising / Event Income': 'ഫണ്ട്‌റൈസിംഗ് / ഇവന്റ് വരവ്',
+    'Membership Fee': 'അംഗത്വ ഫീസ്',
+    'Grant / Special Fund': 'ഗ്രാന്റ് / പ്രത്യേക ഫണ്ട്',
+    'Other Income': 'മറ്റ് വരവുകൾ',
+    'Food & Refreshments': 'ഭക്ഷണം & ലഘുഭക്ഷണം',
+    'Prizes & Gifts': 'സമ്മാനങ്ങൾ',
+    'Supplies & Materials': 'സാമഗ്രികൾ & സാധനങ്ങൾ',
+    'Decorations': 'ഡെക്കറേഷൻ',
+    'Sound & Lighting': 'സൗണ്ട് & ലൈറ്റ്',
+    'Printing & Stationery': 'പ്രിന്റിംഗ് & സ്റ്റേഷനറി',
+    'Utilities & Maintenance': 'വൈദ്യുതി / വെള്ളം / മെയിന്റനൻസ്',
+    'Transport': 'യാത്ര / ഡെലിവറി',
+    'Honorarium / Salaries': 'ശമ്പളം / ഓണറേറിയം',
+    'Other Expense': 'മറ്റ് ചെലവുകൾ',
+    'Cash': 'ക്യാഷ്',
+    'GPay / UPI': 'GPay / UPI',
+    'Bank': 'ബാങ്ക്',
+    'Settled': 'തീർത്തു',
+    'Pending': 'ബാക്കിയുണ്ട്',
+    'Income': 'വരവ്',
+    'Expense': 'ചെലവ്'
+  };
+
+  // -------------------------------------------------------------------------
+  // State & Config
+  // -------------------------------------------------------------------------
+  let config = loadConfig();
+  let state = loadState();
+  let activeTab = 'dashboard';
+  let currentTxType = 'Expense';
+  let pendingPhotoFile = null;
+  let pinPromptCallback = null;
+  let deferredInstallPrompt = null;
+  let toastTimer = null;
+
+  function loadConfig() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
+      return {
+        scriptUrl: parsed.scriptUrl || '',
+        pin: parsed.pin || '',
+        lang: parsed.lang === 'ml' ? 'ml' : 'en',
+        outbox: Array.isArray(parsed.outbox) ? parsed.outbox : []
+      };
+    } catch {
+      return { scriptUrl: '', pin: '', lang: 'en', outbox: [] };
+    }
+  }
+  function saveConfig() { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return createEmptyState();
+      const parsed = JSON.parse(raw);
+      const base = createEmptyState();
+      return {
+        settings: { ...base.settings, ...(parsed.settings || {}) },
+        lists: { ...base.lists, ...(parsed.lists || {}) },
+        transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+        budgets: Array.isArray(parsed.budgets) ? parsed.budgets : [],
+        syncedAt: parsed.syncedAt || null
+      };
+    } catch {
+      return createEmptyState();
+    }
+  }
+  function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+  // -------------------------------------------------------------------------
+  // Helpers
+  // -------------------------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+  const t = (key) => (I18N[config.lang] && I18N[config.lang][key]) || I18N.en[key] || key;
+  const term = (val) => (config.lang === 'ml' && TERM_ML[val]) ? TERM_ML[val] : (val || '');
+  const esc = (s) => String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+  const sym = () => (state.settings && state.settings.currency_symbol) || '₹';
+
+  function fmt(val) {
+    const n = num(val);
+    const abs = Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? '-' : '') + sym() + abs;
+  }
+
+  function todayIso() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function showToast(msg, ms = 2600) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
+  }
+
+  function nextId(prefix, arr, padLen) {
+    let max = 0;
+    for (const item of arr) {
+      const m = String(item.id || '').match(/(\d+)$/);
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    }
+    return prefix + String(max + 1).padStart(padLen, '0');
+  }
+
+  function ensureListItem(arr, val) {
+    const v = String(val || '').trim();
+    if (v && !arr.some((x) => x.toLowerCase() === v.toLowerCase())) arr.push(v);
+  }
+
+  function stripClientTag(notes) {
+    return String(notes || '').replace(/\s*\[cid:[^\]]+\]/g, '').trim();
+  }
+
+  // -------------------------------------------------------------------------
+  // Financial Calculations
+  // -------------------------------------------------------------------------
+  function computeMetrics(txSource = null, includeOpening = true) {
+    const txList = txSource || state.transactions;
+    const openCash = includeOpening ? num(state.settings.opening_cash) : 0;
+    const openGpay = includeOpening ? num(state.settings.opening_gpay) : 0;
+    const openBank = includeOpening ? num(state.settings.opening_bank) : 0;
+    const openingTotal = openCash + openGpay + openBank;
+
+    let totalIncome = 0, totalExpense = 0, settledExpense = 0, pendingExpense = 0, incCount = 0, expCount = 0;
+    const byEvent = {};
+    if (!txSource) {
+      for (const ev of state.lists.events) byEvent[ev] = { event: ev, income: 0, expense: 0, settledExp: 0, pendingExp: 0 };
+    }
+
+    const byMode = {};
+    for (const m of state.lists.paymentModes) {
+      const op = m === 'Cash' ? openCash : (m === 'GPay / UPI' ? openGpay : (m === 'Bank' ? openBank : 0));
+      byMode[m] = { mode: m, opening: op, income: 0, settledExp: 0, pendingExp: 0, fundsInHand: op };
+    }
+
+    const incByCat = {}, expByCat = {}, byMember = {};
+
+    for (const tx of txList) {
+      const isInc = tx.type === 'Income';
+      const inc = isInc ? num(tx.income || tx.amount) : 0;
+      const exp = !isInc ? num(tx.expense || tx.amount) : 0;
+      const status = tx.status === 'Pending' ? 'Pending' : 'Settled';
+      const ev = tx.event || 'General Fund';
+      const cat = tx.category || (isInc ? 'Other Income' : 'Other Expense');
+      const mode = tx.paymentMode || 'Cash';
+      const person = String(tx.paidBy || '').trim();
+
+      if (!byEvent[ev]) byEvent[ev] = { event: ev, income: 0, expense: 0, settledExp: 0, pendingExp: 0 };
+      if (!byMode[mode]) byMode[mode] = { mode, opening: 0, income: 0, settledExp: 0, pendingExp: 0, fundsInHand: 0 };
+
+      if (isInc) {
+        totalIncome += inc; incCount++;
+        byEvent[ev].income += inc;
+        byMode[mode].income += inc;
+        incByCat[cat] = (incByCat[cat] || 0) + inc;
+      } else {
+        totalExpense += exp; expCount++;
+        byEvent[ev].expense += exp;
+        expByCat[cat] = (expByCat[cat] || 0) + exp;
+        if (status === 'Pending') {
+          pendingExpense += exp; byEvent[ev].pendingExp += exp; byMode[mode].pendingExp += exp;
+        } else {
+          settledExpense += exp; byEvent[ev].settledExp += exp; byMode[mode].settledExp += exp;
+        }
+      }
+
+      if (person) {
+        if (!byMember[person]) byMember[person] = { name: person, spent: 0, settled: 0, pending: 0, given: 0, pendingIds: [] };
+        if (isInc) byMember[person].given += inc;
+        else {
+          byMember[person].spent += exp;
+          if (status === 'Pending') { byMember[person].pending += exp; byMember[person].pendingIds.push(tx.id); }
+          else byMember[person].settled += exp;
+        }
+      }
+    }
+
+    for (const m of Object.keys(byMode)) byMode[m].fundsInHand = byMode[m].opening + byMode[m].income - byMode[m].settledExp;
+
+    const netBalance = openingTotal + totalIncome - totalExpense;
+    const fundsInHand = openingTotal + totalIncome - settledExpense;
+    const balanced = Math.abs((fundsInHand - pendingExpense) - netBalance) < 0.01;
+
+    return {
+      openCash, openGpay, openBank, openingTotal,
+      totalIncome, totalExpense, settledExpense, pendingExpense,
+      incCount, expCount, netBalance, fundsInHand, balanced,
+      byEvent, byMode, incByCat, expByCat, byMember
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Google Apps Script API Layer
+  // -------------------------------------------------------------------------
+  const isLiveConfigured = () => /^https:\/\/script\.google\.com\//i.test(String(config.scriptUrl || '').trim());
+
+  function setSyncBadge(mode, text) {
+    $('syncBtn').className = 'chip-status ' + mode;
+    $('syncLabel').textContent = text;
+  }
+
+  function updateSyncUI() {
+    const hasOutbox = config.outbox.length > 0;
+    $('outboxBanner').classList.toggle('hidden', !hasOutbox || !isLiveConfigured());
+    if (hasOutbox) $('outboxText').textContent = `${config.outbox.length} ${t('outboxMsg')}`;
+    $('setupBanner').classList.toggle('hidden', isLiveConfigured());
+
+    if (!isLiveConfigured()) setSyncBadge('local', t('local'));
+    else if (!navigator.onLine) setSyncBadge('offline', t('offline'));
+    else if (hasOutbox) setSyncBadge('offline', `${config.outbox.length} ${t('pending')}`);
+    else setSyncBadge('live', t('live'));
+  }
+
+  async function apiPost(payload) {
+    const res = await fetch(config.scriptUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ ...payload, pin: config.pin || '' })
+    });
+    const text = await res.text();
+    try { return JSON.parse(text); } catch { throw new Error('Invalid response from Google Script.'); }
+  }
+
+  function applyRemoteData(data) {
+    if (!data) return;
+    if (data.settings) state.settings = { ...state.settings, ...data.settings };
+    if (data.lists) {
+      state.lists = {
+        events: data.lists.events?.length ? data.lists.events : DEFAULT_FUNDS.slice(),
+        incomeCategories: data.lists.incomeCategories?.length ? data.lists.incomeCategories : DEFAULT_INC_CATS.slice(),
+        expenseCategories: data.lists.expenseCategories?.length ? data.lists.expenseCategories : DEFAULT_EXP_CATS.slice(),
+        paymentModes: data.lists.paymentModes?.length ? data.lists.paymentModes : DEFAULT_PAY_MODES.slice(),
+        members: Array.isArray(data.lists.members) ? data.lists.members : []
+      };
+    }
+    if (Array.isArray(data.transactions)) state.transactions = data.transactions;
+    if (Array.isArray(data.budgets)) state.budgets = data.budgets;
+    state.syncedAt = data.syncedAt || new Date().toISOString();
+    saveState();
+  }
+
+  async function syncFromSheet(silent = false) {
+    if (!isLiveConfigured()) { updateSyncUI(); return; }
+    if (!navigator.onLine) { updateSyncUI(); if (!silent) showToast(t('offline')); return; }
+
+    setSyncBadge('syncing', t('syncing'));
+    try {
+      const json = await apiPost({ action: 'getAll' });
+      if (!json.ok) {
+        if (json.code === 'PIN_REQUIRED') {
+          $('pinLockScreen').classList.remove('hidden');
+          document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+          updateSyncUI();
+          return;
+        }
+        throw new Error(json.error || 'Sync failed');
+      }
+      $('pinLockScreen').classList.add('hidden');
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('hidden'));
+      applyRemoteData(json.data);
+      updateSyncUI();
+      renderAll();
+      if (!silent) showToast(t('synced'));
+    } catch (err) {
+      updateSyncUI();
+      if (!silent) showToast('Sync error: ' + err.message, 3800);
+    }
+  }
+
+  function queueOutbox(item) { config.outbox.push(item); saveConfig(); updateSyncUI(); }
+
+  async function flushOutbox() {
+    if (!isLiveConfigured() || !navigator.onLine || !config.outbox.length) return;
+    setSyncBadge('syncing', t('syncing'));
+    const remaining = [];
+    for (const item of config.outbox) {
+      try {
+        const res = await apiPost(item);
+        if (!res.ok) {
+          remaining.push(item);
+          if (res.code === 'PIN_REQUIRED') { showToast('PIN required to sync pending edits'); break; }
+          continue;
+        }
+        if (res.data) applyRemoteData(res.data);
+      } catch {
+        remaining.push(item);
+      }
+    }
+    config.outbox = remaining;
+    saveConfig();
+    updateSyncUI();
+    renderAll();
+    if (!remaining.length) showToast(t('synced'));
+  }
+
+  function requireEditAccess(callback) {
+    if (!isLiveConfigured() || !state.settings.hasPin || state.settings.canEdit) { callback(); return; }
+    pinPromptCallback = callback;
+    $('promptPinInput').value = '';
+    $('pinPromptModal').classList.remove('hidden');
+    setTimeout(() => $('promptPinInput').focus(), 80);
+  }
+
+  function compressImage(file, maxW = 1200, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          let { width: w, height: h } = img;
+          if (w > maxW) { h = Math.round(h * (maxW / w)); w = maxW; }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          resolve({ base64: c.toDataURL('image/jpeg', quality), mimeType: 'image/jpeg', fileName: file.name.replace(/\.[^.]+$/, '') + '.jpg' });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Rendering
+  // -------------------------------------------------------------------------
+  function applyTranslations() {
+    document.documentElement.lang = config.lang === 'ml' ? 'ml' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.getAttribute('data-i18n')); });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.getAttribute('data-i18n-placeholder')); });
+    $('langLabel').textContent = t('langBtn');
+    $('hdrTitle').textContent = state.settings.church_name || 'Church Accounts';
+    $('hdrSubtitle').textContent = state.settings.church_name
+      ? `${state.settings.movement_name || ''} • ${t('accountsSub')}`
+      : (state.settings.movement_name || t('accountsSub'));
+  }
+
+  function renderAll() {
+    applyTranslations();
+    updateSyncUI();
+    const m = computeMetrics();
+    populateSelectors();
+    renderDashboard(m);
+    renderLedger();
+    renderBudgets();
+    renderSettlements(m);
+    renderReport(m);
+  }
+
+  function populateSelectors() {
+    const fEv = $('filterEvent'), curEv = fEv.value;
+    fEv.innerHTML = `<option value="">${esc(t('allEvents'))}</option>` + state.lists.events.map((e) => `<option value="${esc(e)}">${esc(term(e))}</option>`).join('');
+    fEv.value = curEv;
+
+    const fMode = $('filterMode'), curMode = fMode.value;
+    fMode.innerHTML = `<option value="">${esc(t('allModes'))}</option>` + state.lists.paymentModes.map((m) => `<option value="${esc(m)}">${esc(term(m))}</option>`).join('');
+    fMode.value = curMode;
+
+    const rScope = $('repScope');
+    if (rScope) {
+      const curScope = rScope.value;
+      rScope.innerHTML = `<option value="">${esc(t('allFundsCombined'))}</option>` + state.lists.events.map((e) => `<option value="${esc(e)}">${esc(term(e))}</option>`).join('');
+      if (curScope && state.lists.events.includes(curScope)) rScope.value = curScope;
+    }
+
+    $('eventsDatalist').innerHTML = state.lists.events.map((e) => `<option value="${esc(e)}">`).join('');
+    $('expCatsDatalist').innerHTML = state.lists.expenseCategories.map((c) => `<option value="${esc(c)}">`).join('');
+    $('membersDatalist').innerHTML = state.lists.members.map((m) => `<option value="${esc(m)}">`).join('');
+    $('txMode').innerHTML = state.lists.paymentModes.map((m) => `<option value="${esc(m)}">${esc(term(m))}</option>`).join('');
+    refreshCategoryOptions();
+  }
+
+  function refreshCategoryOptions() {
+    const cats = currentTxType === 'Income' ? state.lists.incomeCategories : state.lists.expenseCategories;
+    $('categoriesDatalist').innerHTML = cats.map((c) => `<option value="${esc(c)}">`).join('');
+    $('quickCatChips').innerHTML = cats.slice(0, 6).map((c) => `<button type="button" class="q-chip" data-cat="${esc(c)}">${esc(term(c))}</button>`).join('');
+    $('quickCatChips').querySelectorAll('.q-chip').forEach((chip) => {
+      chip.addEventListener('click', () => { $('txCategory').value = chip.getAttribute('data-cat'); });
+    });
+  }
+
+  function renderTxItemHtml(tx) {
+    const isInc = tx.type === 'Income';
+    const amount = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
+    const pendingTag = (!isInc && tx.status === 'Pending') ? `<span class="tag pending">${esc(t('pending'))}</span>` : '';
+    const billTag = tx.billPhotoUrl ? `<a class="tag bill" href="${esc(tx.billPhotoUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📎 ${esc(t('viewBill'))}</a>` : '';
+    const refTag = tx.billRef ? `<span class="tag">#${esc(tx.billRef)}</span>` : '';
+    return `
+      <div class="tx-item" data-tx-id="${esc(tx.id)}">
+        <div class="tx-badge ${esc(tx.type)}">${isInc ? '+' : '−'}</div>
+        <div class="tx-main">
+          <div class="tx-desc">${esc(tx.description || term(tx.category))}</div>
+          <div class="tx-meta">
+            <span>${esc(term(tx.event))}</span>
+            <span>• ${esc(term(tx.category))}</span>
+            ${tx.paidBy ? `<span>• ${esc(tx.paidBy)}</span>` : ''}
+            <span class="tag">${esc(term(tx.paymentMode))}</span>
+            ${pendingTag}${refTag}${billTag}
+          </div>
+        </div>
+        <div class="tx-right">
+          <div class="tx-amt ${esc(tx.type)}">${isInc ? '+' : '−'}${fmt(amount)}</div>
+          <div class="tx-date">${esc(tx.date)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDashboard(m) {
+    $('kpiNet').textContent = fmt(m.netBalance);
+    $('kpiOpeningSub').textContent = `${t('openingPrefix')}: ${fmt(m.openingTotal)}`;
+    $('kpiIncome').textContent = fmt(m.totalIncome);
+    $('kpiIncCount').textContent = `${m.incCount} ${t('entries')}`;
+    $('kpiExpense').textContent = fmt(m.totalExpense);
+    $('kpiExpCount').textContent = `${m.expCount} ${t('entries')}`;
+    $('kpiPending').textContent = fmt(m.pendingExpense);
+    $('kpiFundsSub').textContent = `${t('fundsInHandPrefix')}: ${fmt(m.fundsInHand)}`;
+
+    const evList = Object.values(m.byEvent);
+    $('eventCardsGrid').innerHTML = evList.map((e) => {
+      const net = e.income - e.expense;
+      const pct = e.income > 0 ? Math.min(100, Math.round((e.expense / e.income) * 100)) : (e.expense > 0 ? 100 : 0);
+      return `
+        <div class="event-card" data-filter-event="${esc(e.event)}">
+          <div class="event-card-head">
+            <span class="event-name">${esc(term(e.event))}</span>
+            ${e.pendingExp > 0 ? `<span class="tag pending">${esc(t('pending'))}: ${fmt(e.pendingExp)}</span>` : `<span class="event-pill">${pct}%</span>`}
+          </div>
+          <div class="event-stats">
+            <div><small>${esc(t('income'))}</small><span class="inc">${fmt(e.income)}</span></div>
+            <div><small>${esc(t('expense'))}</small><span class="exp">${fmt(e.expense)}</span></div>
+            <div><small>${esc(t('net'))}</small><span class="bal">${fmt(net)}</span></div>
+          </div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+        </div>
+      `;
+    }).join('');
+    $('eventCardsGrid').querySelectorAll('.event-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        $('filterEvent').value = card.getAttribute('data-filter-event');
+        switchTab('transactions');
+        renderLedger();
+      });
+    });
+
+    $('modeGrid').innerHTML = Object.values(m.byMode).map((md) => `
+      <div class="mode-card">
+        <div class="mode-name">${esc(term(md.mode))}</div>
+        <div class="mode-amt">${fmt(md.fundsInHand)}</div>
+        ${md.pendingExp > 0 ? `<div class="mode-pend">${esc(t('pending'))}: ${fmt(md.pendingExp)}</div>` : ''}
+      </div>
+    `).join('');
+
+    const maxEv = Math.max(1, ...evList.map((e) => Math.max(e.income, e.expense)));
+    $('eventChartWrap').innerHTML = (m.totalIncome === 0 && m.totalExpense === 0)
+      ? `<div class="muted-note" style="text-align:center">${esc(t('emptyChart'))}</div>`
+      : evList.map((e) => `
+          <div style="margin-bottom:12px">
+            <div style="font-size:12px;font-weight:700;margin-bottom:4px;color:#0f172a">${esc(term(e.event))}</div>
+            <div class="bar-row" style="margin-bottom:4px">
+              <span style="color:#047857;font-weight:600">${esc(t('income'))}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${(e.income / maxEv) * 100}%;background:#10b981"></div></div>
+              <span style="text-align:right;font-variant-numeric:tabular-nums">${fmt(e.income)}</span>
+            </div>
+            <div class="bar-row" style="margin-bottom:0">
+              <span style="color:#be123c;font-weight:600">${esc(t('expense'))}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${(e.expense / maxEv) * 100}%;background:#e11d48"></div></div>
+              <span style="text-align:right;font-variant-numeric:tabular-nums">${fmt(e.expense)}</span>
+            </div>
+          </div>
+        `).join('');
+
+    const catEntries = Object.entries(m.expByCat).sort((a, b) => b[1] - a[1]);
+    const colors = ['#9f1239', '#0369a1', '#b45309', '#047857', '#6d28d9', '#475569'];
+    $('categoryChartWrap').innerHTML = !catEntries.length
+      ? `<div class="muted-note" style="text-align:center">${esc(t('emptyChart'))}</div>`
+      : catEntries.slice(0, 7).map(([cat, amt], i) => {
+          const pct = m.totalExpense > 0 ? Math.round((amt / m.totalExpense) * 100) : 0;
+          return `
+            <div class="bar-row">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(cat)}">${esc(term(cat))}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${colors[i % colors.length]}"></div></div>
+              <span style="text-align:right;font-variant-numeric:tabular-nums">${fmt(amt)}</span>
+            </div>
+          `;
+        }).join('');
+
+    const recent = [...state.transactions].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 6);
+    $('recentTxList').innerHTML = !recent.length
+      ? `<div class="empty-state"><div class="empty-icon">📒</div><strong>${esc(t('emptyTxTitle'))}</strong><p>${esc(t('emptyTxSub'))}</p></div>`
+      : recent.map(renderTxItemHtml).join('');
+    bindTxClicks($('recentTxList'));
+  }
+
+  function renderLedger() {
+    const q = $('searchInput').value.trim().toLowerCase();
+    const fEv = $('filterEvent').value, fType = $('filterType').value, fStatus = $('filterStatus').value, fMode = $('filterMode').value;
+    const list = state.transactions.filter((tx) => {
+      if (fEv && tx.event !== fEv) return false;
+      if (fType && tx.type !== fType) return false;
+      if (fStatus && tx.status !== fStatus) return false;
+      if (fMode && tx.paymentMode !== fMode) return false;
+      if (q && !`${tx.description} ${tx.category} ${tx.event} ${tx.paidBy} ${tx.billRef} ${tx.notes}`.toLowerCase().includes(q)) return false;
+      return true;
+    }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    let sumI = 0, sumE = 0;
+    for (const tx of list) { if (tx.type === 'Income') sumI += num(tx.income || tx.amount); else sumE += num(tx.expense || tx.amount); }
+    $('filterCountText').textContent = `${list.length} ${t('entries')}`;
+    $('filterTotalsText').textContent = `+${fmt(sumI)}  |  −${fmt(sumE)}`;
+
+    $('ledgerList').innerHTML = !list.length
+      ? `<div class="empty-state"><div class="empty-icon">🔍</div><strong>${esc(t('emptyTxTitle'))}</strong><p>${esc(t('emptyTxSub'))}</p></div>`
+      : list.map(renderTxItemHtml).join('');
+    bindTxClicks($('ledgerList'));
+  }
+
+  function bindTxClicks(container) {
+    container.querySelectorAll('.tx-item').forEach((el) => {
+      el.addEventListener('click', () => {
+        const tx = state.transactions.find((x) => x.id === el.getAttribute('data-tx-id'));
+        if (tx) openTxModal(tx.type, tx);
+      });
+    });
+  }
+
+  function renderBudgets() {
+    let totalPlanned = 0, totalActual = 0;
+    const enriched = state.budgets.map((b) => {
+      const actual = state.transactions
+        .filter((tx) => tx.type === 'Expense' && tx.event === b.event && tx.category === b.category)
+        .reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
+      const est = num(b.estimated);
+      totalPlanned += est;
+      totalActual += actual;
+      return { ...b, est, actual, variance: est - actual };
+    });
+
+    const overallRem = totalPlanned - totalActual;
+    const overallPct = totalPlanned > 0 ? Math.round((totalActual / totalPlanned) * 100) : 0;
+    $('budKpiPlanned').textContent = fmt(totalPlanned);
+    $('budKpiCount').textContent = `${state.budgets.length} ${t('itemsLabel')}`;
+    $('budKpiActual').textContent = fmt(totalActual);
+    $('budKpiPct').textContent = `${overallPct}% ${t('usedLabel')}`;
+    $('budKpiRemaining').textContent = fmt(overallRem);
+    $('budKpiStatus').textContent = totalPlanned === 0 ? '—' : (overallRem >= 0 ? t('withinBudget') + ' ✓' : t('overBudget') + ' !');
+    const bar = $('budOverallBar');
+    bar.style.width = `${Math.min(100, overallPct)}%`;
+    bar.className = 'progress-fill ' + (overallPct > 100 ? 'over' : (overallPct >= 80 ? 'warn' : 'ok'));
+
+    if (!enriched.length) {
+      $('budgetGroups').innerHTML = `
+        <div class="empty-state mt-xs">
+          <div class="empty-icon">🎯</div>
+          <strong>${esc(t('noBudgetYet'))}</strong>
+          <p>${esc(t('noBudgetSub'))}</p>
+        </div>
+      `;
+      return;
+    }
+
+    const groups = {};
+    for (const b of enriched) {
+      const ev = b.event || 'General Fund';
+      if (!groups[ev]) groups[ev] = [];
+      groups[ev].push(b);
+    }
+
+    $('budgetGroups').innerHTML = Object.entries(groups).map(([ev, rows]) => {
+      let gEst = 0, gAct = 0;
+      const body = rows.map((b) => {
+        gEst += b.est; gAct += b.actual;
+        const pct = b.est > 0 ? Math.round((b.actual / b.est) * 100) : 0;
+        const cls = pct > 100 ? 'over' : (pct >= 80 ? 'warn' : 'ok');
+        return `
+          <tr class="budget-row" data-bud-id="${esc(b.id)}">
+            <td>
+              <strong>${esc(term(b.category))}</strong>
+              <div class="muted-note">${esc(b.description || b.notes || '')}</div>
+              <div class="progress-bar" style="height:5px;margin-top:5px"><div class="progress-fill ${cls}" style="width:${Math.min(100, pct)}%"></div></div>
+            </td>
+            <td class="num">${fmt(b.est)}</td>
+            <td class="num">${fmt(b.actual)}</td>
+            <td class="num ${b.variance < 0 ? 'var-neg' : 'var-pos'}">${fmt(b.variance)}</td>
+            <td class="num">${b.est > 0 ? pct + '%' : '—'}</td>
+          </tr>
+        `;
+      }).join('');
+      const gVar = gEst - gAct;
+      const gPct = gEst > 0 ? Math.round((gAct / gEst) * 100) : 0;
+      return `
+        <div class="card budget-group">
+          <h3 class="card-title">${esc(term(ev))}</h3>
+          <div class="budget-table-wrap">
+            <table class="budget-table">
+              <thead>
+                <tr>
+                  <th>${esc(t('planItem'))}</th>
+                  <th class="num">${esc(t('estBudget'))}</th>
+                  <th class="num">${esc(t('actual'))}</th>
+                  <th class="num">${esc(t('variance'))}</th>
+                  <th class="num">%</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${body}
+                <tr style="background:#f8fafc;font-weight:800">
+                  <td>${esc(t('total'))}</td>
+                  <td class="num">${fmt(gEst)}</td>
+                  <td class="num">${fmt(gAct)}</td>
+                  <td class="num ${gVar < 0 ? 'var-neg' : 'var-pos'}">${fmt(gVar)}</td>
+                  <td class="num">${gEst > 0 ? gPct + '%' : '—'}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    $('budgetGroups').querySelectorAll('.budget-row').forEach((row) => {
+      row.addEventListener('click', () => {
+        const b = state.budgets.find((x) => x.id === row.getAttribute('data-bud-id'));
+        if (b) openBudgetModal(b);
+      });
+    });
+  }
+
+  function renderSettlements(m) {
+    $('settleTotalPending').textContent = fmt(m.pendingExpense);
+    const members = Object.values(m.byMember).sort((a, b) => b.pending - a.pending || b.spent - a.spent);
+    if (!members.length) {
+      $('settlementsList').innerHTML = `<div class="empty-state"><div class="empty-icon">🤝</div><p>${esc(t('emptySettle'))}</p></div>`;
+      return;
+    }
+    $('settlementsList').innerHTML = members.map((mb) => `
+      <div class="settle-card ${mb.pending > 0 ? 'has-due' : ''}">
+        <div>
+          <div class="settle-name">${esc(mb.name)}</div>
+          <div class="settle-nums">${esc(t('spent'))}: <strong>${fmt(mb.spent)}</strong> • ${esc(t('settled'))}: <strong>${fmt(mb.settled)}</strong>${mb.given > 0 ? ` • ${esc(t('contributed'))}: <strong>${fmt(mb.given)}</strong>` : ''}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          ${mb.pending > 0 ? `<div class="settle-due-amt">${fmt(mb.pending)}</div><button class="btn-sm" type="button" data-settle-member="${esc(mb.name)}">${esc(t('markSettled'))}</button>` : `<span class="settle-clear">${esc(t('clear'))} ✓</span>`}
+        </div>
+      </div>
+    `).join('');
+    $('settlementsList').querySelectorAll('[data-settle-member]').forEach((btn) => {
+      btn.addEventListener('click', () => handleMarkSettled(btn.getAttribute('data-settle-member')));
+    });
+  }
+
+  function getReportContext() {
+    const scope = ($('repScope') && $('repScope').value) || '';
+    const preset = ($('repPreset') && $('repPreset').value) || 'all';
+    const from = ($('repFrom') && $('repFrom').value) || '';
+    const to = ($('repTo') && $('repTo').value) || '';
+    const includeTx = !$('repIncludeTx') || $('repIncludeTx').checked;
+
+    const filteredTx = state.transactions.filter((tx) => {
+      if (scope && tx.event !== scope) return false;
+      if (from && tx.date && tx.date < from) return false;
+      if (to && tx.date && tx.date > to) return false;
+      return true;
+    }).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+    const isCombined = !scope && !from && !to;
+    const includeOpening = !scope && (preset === 'all' || preset === 'settings');
+    const periodLabel = (from || to)
+      ? `${from || 'Start'} to ${to || 'Present'}`
+      : (preset === 'settings' ? `${state.settings.period_from} to ${state.settings.period_to}` : 'All Dates');
+
+    return { scope, preset, from, to, includeTx, filteredTx, isCombined, includeOpening, periodLabel };
+  }
+
+  function applyReportPreset() {
+    const preset = $('repPreset').value;
+    const now = new Date();
+    const y = now.getFullYear();
+    const mo = String(now.getMonth() + 1).padStart(2, '0');
+    const lastDay = new Date(y, now.getMonth() + 1, 0).getDate();
+    if (preset === 'all') {
+      $('repFrom').value = '';
+      $('repTo').value = '';
+    } else if (preset === 'settings') {
+      $('repFrom').value = state.settings.period_from || '';
+      $('repTo').value = state.settings.period_to || '';
+    } else if (preset === 'year') {
+      $('repFrom').value = `${y}-01-01`;
+      $('repTo').value = `${y}-12-31`;
+    } else if (preset === 'month') {
+      $('repFrom').value = `${y}-${mo}-01`;
+      $('repTo').value = `${y}-${mo}-${String(lastDay).padStart(2, '0')}`;
+    }
+    renderReport();
+  }
+
+  function renderReport() {
+    const ctx = getReportContext();
+    const m = computeMetrics(ctx.filteredTx, ctx.includeOpening);
+    const s = state.settings;
+    if ($('repMatchCount')) $('repMatchCount').textContent = `${ctx.filteredTx.length} ${t('entries')}`;
+
+    const churchTitle = s.church_name || 'Church Accounts';
+    const subTitle = ctx.scope
+      ? `${s.movement_name || ''} — ${term(ctx.scope)} (${s.report_title || 'Income & Expense Statement'})`
+      : `${s.movement_name || ''} — ${s.report_title || 'Income & Expense Statement'}`;
+    const incCats = Object.entries(m.incByCat).sort((a, b) => b[1] - a[1]);
+    const expCats = Object.entries(m.expByCat).sort((a, b) => b[1] - a[1]);
+    const totalReceipts = m.openingTotal + m.totalIncome;
+    const totalPaymentsWithClosing = m.totalExpense + m.netBalance;
+    const pendingMembers = Object.values(m.byMember).filter((x) => x.pending > 0);
+    const scopedBudgets = ctx.scope ? state.budgets.filter((b) => b.event === ctx.scope) : state.budgets;
+
+    const openingRows = ctx.includeOpening ? `
+      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeCash'))}</td><td class="num">${fmt(m.openCash)}</td></tr>
+      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeGpay'))}</td><td class="num">${fmt(m.openGpay)}</td></tr>
+      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeBank'))}</td><td class="num">${fmt(m.openBank)}</td></tr>
+    ` : '';
+
+    const budgetSection = scopedBudgets.length ? `
+      <table class="rep-table">
+        <thead><tr><th>${esc(t('eventBudgetTitle'))}</th><th class="num">${esc(t('estBudget'))}</th><th class="num">${esc(t('actual'))}</th><th class="num">${esc(t('variance'))}</th></tr></thead>
+        <tbody>
+          ${scopedBudgets.map((b) => {
+            const act = ctx.filteredTx.filter((tx) => tx.type === 'Expense' && tx.event === b.event && tx.category === b.category).reduce((a, tx) => a + num(tx.expense || tx.amount), 0);
+            const est = num(b.estimated);
+            return `<tr><td>${esc(term(b.event))} — ${esc(term(b.category))}${b.description ? ` (${esc(b.description)})` : ''}</td><td class="num">${fmt(est)}</td><td class="num">${fmt(act)}</td><td class="num">${fmt(est - act)}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    ` : '';
+
+    const itemizedSection = (ctx.includeTx && ctx.filteredTx.length) ? `
+      <table class="rep-table">
+        <thead><tr><th>${esc(t('date'))}</th><th>${esc(t('itemizedTxTitle'))}</th><th>${esc(t('paidBy'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th></tr></thead>
+        <tbody>
+          ${ctx.filteredTx.map((tx) => `
+            <tr>
+              <td style="white-space:nowrap">${esc(tx.date)}</td>
+              <td>${esc(tx.description || term(tx.category))}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${tx.status === 'Pending' ? ` <small style="color:#b45309">[${esc(t('pending'))}]</small>` : ''}</td>
+              <td>${esc(tx.paidBy || '—')}</td>
+              <td class="num">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
+              <td class="num">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
+            </tr>
+          `).join('')}
+          <tr class="rep-total">
+            <td colspan="3">${esc(t('total'))} (${ctx.filteredTx.length})</td>
+            <td class="num">${fmt(m.totalIncome)}</td>
+            <td class="num">${fmt(m.totalExpense)}</td>
+          </tr>
+        </tbody>
+      </table>
+    ` : '';
+
+    $('printableReport').innerHTML = `
+      <div class="rep-head">
+        <h2>${esc(churchTitle)}</h2>
+        <h3>${esc(subTitle)}</h3>
+        <p>${esc(ctx.periodLabel)}</p>
+      </div>
+      <div class="rep-two-col">
+        <table class="rep-table">
+          <thead><tr><th>${esc(t('receipts'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
+          <tbody>
+            ${openingRows}
+            <tr class="rep-subhdr"><td colspan="2">${esc(t('incByCat'))}</td></tr>
+            ${incCats.length ? incCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
+            <tr class="rep-total"><td>${esc(t('totReceipts'))}</td><td class="num">${fmt(totalReceipts)}</td></tr>
+          </tbody>
+        </table>
+        <table class="rep-table">
+          <thead><tr><th>${esc(t('payments'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
+          <tbody>
+            <tr class="rep-subhdr"><td colspan="2">${esc(t('expByCat'))}</td></tr>
+            ${expCats.length ? expCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
+            <tr><td><strong>${esc(t('closingNet'))}</strong></td><td class="num"><strong>${fmt(m.netBalance)}</strong></td></tr>
+            <tr class="rep-total"><td>${esc(t('totPayments'))}</td><td class="num">${fmt(totalPaymentsWithClosing)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      ${!ctx.scope ? `
+      <table class="rep-table">
+        <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th><th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
+        <tbody>
+          ${Object.values(m.byEvent).map((e) => `<tr><td>${esc(term(e.event))}</td><td class="num">${fmt(e.income)}</td><td class="num">${fmt(e.expense)}</td><td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income - e.expense)}</strong></td></tr>`).join('')}
+          <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td><td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
+        </tbody>
+      </table>` : ''}
+      ${budgetSection}
+      ${ctx.includeOpening ? `
+      <table class="rep-table">
+        <thead><tr><th colspan="2">${esc(t('reconTitle'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
+        <tbody>
+          ${Object.values(m.byMode).map((md) => `<tr><td colspan="2">${esc(term(md.mode))} (${esc(t('fundsInHandPrefix'))})</td><td class="num">${fmt(md.fundsInHand)}</td></tr>`).join('')}
+          <tr class="rep-subhdr"><td colspan="2">${esc(t('fundsInHandPrefix'))}</td><td class="num">${fmt(m.fundsInHand)}</td></tr>
+          <tr><td colspan="2">${esc(t('lessPending'))}</td><td class="num">−${fmt(m.pendingExpense)}</td></tr>
+          <tr class="rep-total"><td>${esc(t('netAfterReimb'))}</td><td class="${m.balanced ? 'rep-check-ok' : 'rep-check-warn'}" style="text-align:center">${esc(m.balanced ? t('balanced') : t('checkDiff'))}</td><td class="num">${fmt(m.fundsInHand - m.pendingExpense)}</td></tr>
+        </tbody>
+      </table>` : ''}
+      ${pendingMembers.length ? `<table class="rep-table"><thead><tr><th>${esc(t('pendingDuesList'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead><tbody>${pendingMembers.map((mb) => `<tr><td>${esc(mb.name)}</td><td class="num">${fmt(mb.pending)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${itemizedSection}
+      <div class="rep-sigs">
+        <div class="rep-sig-box"><strong>${esc(s.signatory_1_role || 'Vicar / President')}</strong><span>${esc(s.signatory_1_name || '(Signature & Name)')}</span></div>
+        <div class="rep-sig-box"><strong>${esc(s.signatory_2_role || 'Secretary')}</strong><span>${esc(s.signatory_2_name || '(Signature & Name)')}</span></div>
+        <div class="rep-sig-box"><strong>${esc(s.signatory_3_role || 'Treasurer')}</strong><span>${esc(s.signatory_3_name || '(Signature & Name)')}</span></div>
+      </div>
+      <div class="rep-foot">${esc(s.church_name || 'Church Accounts Manager')} • ${todayIso()}</div>
+    `;
+  }
+
+  // -------------------------------------------------------------------------
+  // Transaction CRUD
+  // -------------------------------------------------------------------------
+  function openTxModal(defaultType = 'Expense', existingTx = null) {
+    requireEditAccess(() => {
+      pendingPhotoFile = null;
+      $('photoStatus').textContent = '';
+      $('txPhotoInput').value = '';
+      if (existingTx) {
+        currentTxType = existingTx.type === 'Income' ? 'Income' : 'Expense';
+        $('txId').value = existingTx.id;
+        $('txModalTitle').textContent = t('editTransaction');
+        $('txDate').value = existingTx.date || todayIso();
+        $('txAmount').value = currentTxType === 'Income' ? existingTx.income : existingTx.expense;
+        $('txEvent').value = existingTx.event || 'General Fund';
+        $('txCategory').value = existingTx.category || '';
+        $('txDescription').value = existingTx.description || '';
+        $('txPaidBy').value = existingTx.paidBy || '';
+        $('txMode').value = existingTx.paymentMode || 'Cash';
+        $('txStatus').value = existingTx.status || 'Settled';
+        $('txBillRef').value = existingTx.billRef || '';
+        $('txBillPhotoUrl').value = existingTx.billPhotoUrl || '';
+        $('txNotes').value = stripClientTag(existingTx.notes);
+        $('deleteTxBtn').classList.remove('hidden');
+      } else {
+        currentTxType = defaultType;
+        $('txId').value = '';
+        $('txModalTitle').textContent = t('addTransaction');
+        $('txDate').value = todayIso();
+        $('txAmount').value = '';
+        $('txEvent').value = state.lists.events[0] || 'General Fund';
+        $('txCategory').value = '';
+        $('txDescription').value = '';
+        $('txPaidBy').value = '';
+        $('txMode').value = state.lists.paymentModes[0] || 'Cash';
+        $('txStatus').value = 'Settled';
+        $('txBillRef').value = '';
+        $('txBillPhotoUrl').value = '';
+        $('txNotes').value = '';
+        $('deleteTxBtn').classList.add('hidden');
+      }
+      document.querySelectorAll('.type-btn').forEach((b) => b.classList.toggle('active', b.getAttribute('data-type') === currentTxType));
+      refreshCategoryOptions();
+      $('txModal').classList.remove('hidden');
+      setTimeout(() => $('txAmount').focus(), 80);
+    });
+  }
+
+  async function handleSaveTx(e) {
+    e.preventDefault();
+    const saveBtn = $('saveTxBtn');
+    saveBtn.disabled = true;
+    try {
+      const id = $('txId').value.trim();
+      const amount = num($('txAmount').value);
+      if (amount <= 0) { showToast('Enter a valid amount'); return; }
+
+      let photoUrl = $('txBillPhotoUrl').value.trim();
+      if (pendingPhotoFile && isLiveConfigured() && navigator.onLine) {
+        $('photoStatus').textContent = 'Uploading...';
+        const up = await apiPost({
+          action: 'uploadBillPhoto',
+          base64: pendingPhotoFile.base64,
+          mimeType: pendingPhotoFile.mimeType,
+          fileName: ($('txBillRef').value.trim() ? `Bill_${$('txBillRef').value.trim()}_` : 'Bill_') + pendingPhotoFile.fileName
+        });
+        if (up.ok && up.file?.url) photoUrl = up.file.url;
+        else showToast('Photo upload failed: ' + (up.error || ''), 3400);
+      }
+
+      const clientId = id ? '' : ('c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+      const tx = {
+        id: id || nextId('TXN-', state.transactions, 4),
+        clientId,
+        date: $('txDate').value || todayIso(),
+        type: currentTxType,
+        event: $('txEvent').value.trim() || 'General Fund',
+        category: $('txCategory').value.trim() || (currentTxType === 'Income' ? 'Other Income' : 'Other Expense'),
+        description: $('txDescription').value.trim(),
+        paidBy: $('txPaidBy').value.trim(),
+        paymentMode: $('txMode').value || 'Cash',
+        income: currentTxType === 'Income' ? amount : 0,
+        expense: currentTxType === 'Expense' ? amount : 0,
+        billRef: $('txBillRef').value.trim(),
+        billPhotoUrl: photoUrl,
+        status: $('txStatus').value || 'Settled',
+        notes: $('txNotes').value.trim(),
+        updatedAt: new Date().toISOString()
+      };
+
+      if (id) {
+        const idx = state.transactions.findIndex((x) => x.id === id);
+        if (idx !== -1) state.transactions[idx] = tx;
+      } else state.transactions.push(tx);
+
+      ensureListItem(state.lists.events, tx.event);
+      if (tx.type === 'Income') ensureListItem(state.lists.incomeCategories, tx.category);
+      else ensureListItem(state.lists.expenseCategories, tx.category);
+      if (tx.paidBy) ensureListItem(state.lists.members, tx.paidBy);
+      saveState();
+      $('txModal').classList.add('hidden');
+      renderAll();
+      await syncWrite({ action: id ? 'updateTransaction' : 'addTransaction', transaction: tx });
+    } finally {
+      saveBtn.disabled = false;
+    }
+  }
+
+  async function handleDeleteTx() {
+    const id = $('txId').value.trim();
+    if (!id || !confirm(t('confirmDelete'))) return;
+    state.transactions = state.transactions.filter((x) => x.id !== id);
+    saveState();
+    $('txModal').classList.add('hidden');
+    renderAll();
+    await syncWrite({ action: 'deleteTransaction', id }, t('deleted'));
+  }
+
+  // -------------------------------------------------------------------------
+  // Budget CRUD
+  // -------------------------------------------------------------------------
+  function openBudgetModal(existing = null) {
+    requireEditAccess(() => {
+      if (existing) {
+        $('budId').value = existing.id;
+        $('budModalTitle').textContent = t('editBudgetItemTitle');
+        $('budEvent').value = existing.event || 'General Fund';
+        $('budCategory').value = existing.category || '';
+        $('budDesc').value = existing.description || '';
+        $('budEstimated').value = num(existing.estimated);
+        $('budNotes').value = existing.notes || '';
+        $('deleteBudBtn').classList.remove('hidden');
+      } else {
+        $('budId').value = '';
+        $('budModalTitle').textContent = t('addBudgetItemTitle');
+        $('budEvent').value = state.lists.events[0] || 'General Fund';
+        $('budCategory').value = '';
+        $('budDesc').value = '';
+        $('budEstimated').value = '';
+        $('budNotes').value = '';
+        $('deleteBudBtn').classList.add('hidden');
+      }
+      $('budgetModal').classList.remove('hidden');
+      setTimeout(() => $('budEstimated').focus(), 80);
+    });
+  }
+
+  async function handleSaveBudgetItem(e) {
+    e.preventDefault();
+    const id = $('budId').value.trim();
+    const b = {
+      id: id || nextId('BUD-', state.budgets, 2),
+      event: $('budEvent').value.trim() || 'General Fund',
+      category: $('budCategory').value.trim() || 'Other Expense',
+      description: $('budDesc').value.trim(),
+      estimated: num($('budEstimated').value),
+      notes: $('budNotes').value.trim()
+    };
+    if (id) {
+      const idx = state.budgets.findIndex((x) => x.id === id);
+      if (idx !== -1) state.budgets[idx] = { ...state.budgets[idx], ...b };
+    } else state.budgets.push(b);
+
+    ensureListItem(state.lists.events, b.event);
+    ensureListItem(state.lists.expenseCategories, b.category);
+    saveState();
+    $('budgetModal').classList.add('hidden');
+    renderAll();
+    await syncWrite({ action: id ? 'updateBudget' : 'addBudget', budget: b });
+  }
+
+  async function handleDeleteBudgetItem() {
+    const id = $('budId').value.trim();
+    if (!id || !confirm(t('confirmDeleteBudget'))) return;
+    state.budgets = state.budgets.filter((x) => x.id !== id);
+    saveState();
+    $('budgetModal').classList.add('hidden');
+    renderAll();
+    await syncWrite({ action: 'deleteBudget', id }, t('deleted'));
+  }
+
+  async function handleMarkSettled(member) {
+    requireEditAccess(async () => {
+      const targetIds = state.transactions
+        .filter((tx) => tx.status === 'Pending' && String(tx.paidBy || '').trim().toLowerCase() === member.toLowerCase())
+        .map((tx) => tx.id);
+      if (!targetIds.length) return;
+      for (const tx of state.transactions) if (targetIds.includes(tx.id)) tx.status = 'Settled';
+      saveState();
+      renderAll();
+      await syncWrite({ action: 'markSettled', member, ids: targetIds });
+    });
+  }
+
+  async function syncWrite(payload, localMsg) {
+    if (!isLiveConfigured()) { showToast(localMsg || t('saved')); return; }
+    if (!navigator.onLine) { queueOutbox(payload); showToast(t('queuedOffline')); return; }
+    setSyncBadge('syncing', t('syncing'));
+    try {
+      const res = await apiPost(payload);
+      if (!res.ok) throw new Error(res.error || 'Sync failed');
+      if (res.data) applyRemoteData(res.data);
+      updateSyncUI();
+      renderAll();
+      showToast(t('synced'));
+    } catch {
+      queueOutbox(payload);
+      showToast(t('queuedOffline'));
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Settings, WhatsApp & Export
+  // -------------------------------------------------------------------------
+  function openSettingsModal() {
+    $('cfgScriptUrl').value = config.scriptUrl || '';
+    $('cfgPin').value = config.pin || '';
+    $('setNewPin').value = '';
+    $('setRequirePinView').value = state.settings.require_pin_for_view ? 'YES' : 'NO';
+    $('connMsg').textContent = state.syncedAt ? `Last synced: ${new Date(state.syncedAt).toLocaleString()}` : '';
+    const s = state.settings;
+    $('setChurchName').value = s.church_name || '';
+    $('setMovementName').value = s.movement_name || '';
+    $('setPeriodFrom').value = s.period_from || '2026-01-01';
+    $('setPeriodTo').value = s.period_to || '2026-12-31';
+    $('setReportTitle').value = s.report_title || 'Income & Expense Statement';
+    $('setOpenCash').value = num(s.opening_cash);
+    $('setOpenGpay').value = num(s.opening_gpay);
+    $('setOpenBank').value = num(s.opening_bank);
+    $('setSig1Role').value = s.signatory_1_role || 'Vicar / President';
+    $('setSig1Name').value = s.signatory_1_name || '';
+    $('setSig2Role').value = s.signatory_2_role || 'Secretary';
+    $('setSig2Name').value = s.signatory_2_name || '';
+    $('setSig3Role').value = s.signatory_3_role || 'Treasurer';
+    $('setSig3Name').value = s.signatory_3_name || '';
+    $('settingsModal').classList.remove('hidden');
+  }
+
+  async function handleSaveSettings(e) {
+    e.preventDefault();
+    config.scriptUrl = $('cfgScriptUrl').value.trim();
+    config.pin = $('cfgPin').value.trim();
+    saveConfig();
+
+    const updated = {
+      church_name: $('setChurchName').value.trim(),
+      movement_name: $('setMovementName').value.trim() || 'Parish / Organization',
+      period_from: $('setPeriodFrom').value,
+      period_to: $('setPeriodTo').value,
+      report_title: $('setReportTitle').value.trim() || 'Income & Expense Statement',
+      opening_cash: num($('setOpenCash').value),
+      opening_gpay: num($('setOpenGpay').value),
+      opening_bank: num($('setOpenBank').value),
+      signatory_1_role: $('setSig1Role').value.trim() || 'Vicar / President',
+      signatory_1_name: $('setSig1Name').value.trim(),
+      signatory_2_role: $('setSig2Role').value.trim() || 'Secretary',
+      signatory_2_name: $('setSig2Name').value.trim(),
+      signatory_3_role: $('setSig3Role').value.trim() || 'Treasurer',
+      signatory_3_name: $('setSig3Name').value.trim(),
+      require_pin_for_view: $('setRequirePinView').value === 'YES'
+    };
+    const newPinVal = $('setNewPin').value.trim();
+    if (newPinVal) updated.new_committee_pin = newPinVal;
+    state.settings = { ...state.settings, ...updated };
+    saveState();
+    $('settingsModal').classList.add('hidden');
+    renderAll();
+
+    if (isLiveConfigured() && navigator.onLine) {
+      try {
+        const res = await apiPost({ action: 'saveSettings', settings: updated });
+        if (!res.ok) throw new Error(res.error);
+        if (newPinVal) { config.pin = newPinVal; saveConfig(); }
+        if (res.data) applyRemoteData(res.data);
+        renderAll();
+        showToast(t('synced'));
+      } catch (err) {
+        showToast('Saved locally (' + err.message + ')', 3400);
+      }
+    } else showToast(t('saved'));
+  }
+
+  function copyWhatsappSummary() {
+    const ctx = getReportContext();
+    const m = computeMetrics(ctx.filteredTx, ctx.includeOpening);
+    const s = state.settings, isMl = config.lang === 'ml';
+    const title = s.church_name ? `${s.church_name} — ${s.movement_name}` : (s.movement_name || 'Church Accounts');
+    const scopeLine = ctx.scope ? `\n🎯 *${term(ctx.scope)}*` : '';
+    const lines = [
+      `*${title}*${scopeLine}`,
+      `📊 *${isMl ? 'വരവ്-ചെലവ് സംഗ്രഹം' : 'Accounts Summary'}* (${ctx.periodLabel})`,
+      `──────────────`,
+      ctx.includeOpening ? `• ${isMl ? 'തുടക്ക ബാലൻസ്' : 'Opening Balance'}: ${fmt(m.openingTotal)}` : null,
+      `• ${isMl ? 'ആകെ വരവ്' : 'Total Income'}: ${fmt(m.totalIncome)}`,
+      `• ${isMl ? 'ആകെ ചെലവ്' : 'Total Expense'}: ${fmt(m.totalExpense)}`,
+      `• *${isMl ? 'നീക്കിയിരിപ്പ്' : 'Net Balance'}: ${fmt(m.netBalance)}*`,
+      ctx.includeOpening ? `• ${isMl ? 'കയ്യിലുള്ള ആകെ തുക' : 'Funds in Hand'}: ${fmt(m.fundsInHand)}` : null,
+      m.pendingExpense > 0 ? `• ${isMl ? 'തിരികെ കൊടുക്കാനുള്ളത്' : 'Pending Reimburse'}: ${fmt(m.pendingExpense)}` : null,
+      !ctx.scope ? `` : null,
+      !ctx.scope ? `*${isMl ? 'ഫണ്ട് / പ്രോഗ്രാം അനുസരിച്ച്' : 'Fund / Program-wise'}:*` : null,
+      ...(!ctx.scope ? Object.values(m.byEvent).map((e) => `▸ ${term(e.event)}: +${fmt(e.income)} | −${fmt(e.expense)} (${fmt(e.income - e.expense)})`) : []),
+      `──────────────`
+    ].filter((x) => x !== null);
+    navigator.clipboard.writeText(lines.join('\n')).then(() => showToast(t('copiedWa'))).catch(() => showToast('Copy failed'));
+  }
+
+  function exportCsv() {
+    const ctx = getReportContext();
+    const headers = ['ID', 'Date', 'Type', 'Fund / Program', 'Category', 'Description', 'Paid By / From', 'Payment Mode', 'Income', 'Expense', 'Bill Ref', 'Bill Photo URL', 'Status', 'Notes'];
+    const c = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = ctx.filteredTx.map((tx) => [
+      tx.id, tx.date, tx.type, tx.event, tx.category, tx.description, tx.paidBy, tx.paymentMode,
+      tx.income || 0, tx.expense || 0, tx.billRef, tx.billPhotoUrl, tx.status, stripClientTag(tx.notes)
+    ].map(c).join(','));
+    const slug = ctx.scope ? '_' + ctx.scope.replace(/[^a-zA-Z0-9]+/g, '_') : '';
+    downloadBlob('\uFEFF' + [headers.map(c).join(','), ...rows].join('\r\n'), `Church_Accounts${slug}_${todayIso()}.csv`, 'text/csv;charset=utf-8;');
+  }
+
+  function exportJson() {
+    downloadBlob(JSON.stringify(state, null, 2), `Church_Accounts_Backup_${todayIso()}.json`, 'application/json');
+  }
+
+  function downloadBlob(content, filename, mime) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 200);
+  }
+
+  // -------------------------------------------------------------------------
+  // Navigation & Bindings
+  // -------------------------------------------------------------------------
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
+    document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => switchTab(b.getAttribute('data-tab'))));
+    document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => switchTab(b.getAttribute('data-goto'))));
+    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => $(b.getAttribute('data-close')).classList.add('hidden')));
+
+    $('langToggle').addEventListener('click', () => { config.lang = config.lang === 'en' ? 'ml' : 'en'; saveConfig(); renderAll(); });
+    $('settingsBtn').addEventListener('click', openSettingsModal);
+    $('openSetupBtn').addEventListener('click', openSettingsModal);
+    $('syncBtn').addEventListener('click', () => isLiveConfigured() ? syncFromSheet(false) : openSettingsModal());
+    $('flushOutboxBtn').addEventListener('click', flushOutbox);
+
+    $('fabAdd').addEventListener('click', () => openTxModal('Expense'));
+    $('quickIncomeBtn').addEventListener('click', () => openTxModal('Income'));
+    $('quickExpenseBtn').addEventListener('click', () => openTxModal('Expense'));
+    $('addBudgetBtn').addEventListener('click', () => openBudgetModal(null));
+
+    document.querySelectorAll('.type-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentTxType = btn.getAttribute('data-type');
+        document.querySelectorAll('.type-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        refreshCategoryOptions();
+      });
+    });
+
+    $('txPhotoInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      $('photoStatus').textContent = 'Compressing...';
+      try {
+        pendingPhotoFile = await compressImage(file);
+        $('photoStatus').textContent = isLiveConfigured() ? `Ready: ${pendingPhotoFile.fileName}` : 'Connect Google Sheet to upload photo';
+      } catch { $('photoStatus').textContent = 'Could not read image'; }
+    });
+
+    $('txForm').addEventListener('submit', handleSaveTx);
+    $('deleteTxBtn').addEventListener('click', handleDeleteTx);
+    $('budgetForm').addEventListener('submit', handleSaveBudgetItem);
+    $('deleteBudBtn').addEventListener('click', handleDeleteBudgetItem);
+    $('settingsForm').addEventListener('submit', handleSaveSettings);
+
+    $('testSyncBtn').addEventListener('click', async () => {
+      const url = $('cfgScriptUrl').value.trim();
+      if (!/^https:\/\/script\.google\.com\//i.test(url)) {
+        $('connMsg').textContent = 'Please paste a valid https://script.google.com/.../exec URL.';
+        return;
+      }
+      config.scriptUrl = url;
+      config.pin = $('cfgPin').value.trim();
+      saveConfig();
+      $('connMsg').textContent = 'Connecting...';
+      await syncFromSheet(false);
+      $('connMsg').textContent = state.syncedAt ? `Connected! Last sync: ${new Date(state.syncedAt).toLocaleString()}` : 'Check URL & deployment permissions.';
+    });
+
+    $('disconnectBtn').addEventListener('click', () => {
+      config.scriptUrl = ''; config.pin = ''; saveConfig();
+      $('cfgScriptUrl').value = ''; $('cfgPin').value = '';
+      $('connMsg').textContent = 'Switched to Local Mode.';
+      updateSyncUI();
+    });
+
+    $('clearLocalBtn').addEventListener('click', () => {
+      if (!confirm(t('confirmClear'))) return;
+      state = createEmptyState(); config.outbox = []; saveState(); saveConfig();
+      $('settingsModal').classList.add('hidden');
+      renderAll(); showToast(t('deleted'));
+    });
+
+    $('submitPromptPinBtn').addEventListener('click', async () => {
+      const pin = $('promptPinInput').value.trim();
+      if (!isLiveConfigured()) { $('pinPromptModal').classList.add('hidden'); return; }
+      const prevPin = config.pin;
+      try {
+        config.pin = pin;
+        const res = await apiPost({ action: 'verifyPin' });
+        if (!res.ok) { config.pin = prevPin; showToast(res.error || 'Wrong PIN'); return; }
+        saveConfig();
+        state.settings.canEdit = true;
+        saveState();
+        $('pinPromptModal').classList.add('hidden');
+        if (pinPromptCallback) { const cb = pinPromptCallback; pinPromptCallback = null; cb(); }
+      } catch (err) {
+        config.pin = prevPin;
+        showToast('Error: ' + err.message);
+      }
+    });
+
+    $('unlockViewBtn').addEventListener('click', async () => {
+      config.pin = $('viewPinInput').value.trim();
+      saveConfig();
+      await syncFromSheet(false);
+    });
+
+    ['searchInput', 'filterEvent', 'filterType', 'filterStatus', 'filterMode'].forEach((id) => {
+      $(id).addEventListener('input', renderLedger);
+      $(id).addEventListener('change', renderLedger);
+    });
+
+    $('repScope').addEventListener('change', renderReport);
+    $('repPreset').addEventListener('change', applyReportPreset);
+    $('repIncludeTx').addEventListener('change', renderReport);
+    ['repFrom', 'repTo'].forEach((id) => {
+      $(id).addEventListener('change', () => { $('repPreset').value = 'custom'; renderReport(); });
+    });
+
+    $('printReportBtn').addEventListener('click', () => window.print());
+    $('whatsappBtn').addEventListener('click', copyWhatsappSummary);
+    $('exportCsvBtn').addEventListener('click', exportCsv);
+    $('exportJsonBtn').addEventListener('click', exportJson);
+
+    $('importJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed || !Array.isArray(parsed.transactions)) throw new Error('Invalid backup file');
+          state = { ...createEmptyState(), ...parsed };
+          saveState(); renderAll(); showToast('Backup restored!');
+        } catch (err) { showToast('Invalid JSON: ' + err.message); }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    window.addEventListener('online', () => { updateSyncUI(); flushOutbox().then(() => syncFromSheet(true)); });
+    window.addEventListener('offline', updateSyncUI);
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault(); deferredInstallPrompt = e; $('installBtn').classList.remove('hidden');
+    });
+    $('installBtn').addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null; $('installBtn').classList.add('hidden');
+    });
+  }
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+  }
+
+  bindEvents();
+  renderAll();
+  if (isLiveConfigured() && navigator.onLine) {
+    flushOutbox().then(() => syncFromSheet(true));
+  }
+})();
