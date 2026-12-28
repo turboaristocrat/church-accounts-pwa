@@ -51,6 +51,7 @@
         opening_cash: 0,
         opening_gpay: 0,
         opening_bank: 0,
+        opening_fund: 'General Fund',
         require_pin_for_view: false,
         drive_folder_id: '',
         currency_symbol: '₹',
@@ -230,6 +231,7 @@
       periodTo: 'Period To',
       reportTitle: 'Report Title',
       openingBalances: 'Opening Balances (₹)',
+      openingFundLbl: 'Assign Opening Balance to Fund',
       modeCash: 'Cash',
       modeGpay: 'GPay / UPI',
       modeBank: 'Bank',
@@ -454,6 +456,7 @@
       periodTo: 'തീയതി വരെ',
       reportTitle: 'റിപ്പോർട്ട് തലക്കെട്ട്',
       openingBalances: 'തുടക്ക ബാലൻസ് (₹)',
+      openingFundLbl: 'തുടക്ക ബാലൻസ് ഏത് ഫണ്ടിന്റെയാണ്?',
       modeCash: 'ക്യാഷ്',
       modeGpay: 'GPay / UPI',
       modeBank: 'ബാങ്ക്',
@@ -1128,9 +1131,13 @@
       budgetByEvent[ev] = (budgetByEvent[ev] || 0) + num(b.estimated);
     }
 
-    // Show ONLY funds that have Income, Expense, or a planned Budget
+    // Show ONLY funds that have Income, Expense, planned Budget, or Opening Balance assigned
+    const openFundName = state.settings.opening_fund || state.lists.events[0] || 'General Fund';
     const allEvEntries = Object.values(m.byEvent);
-    const activeEvList = allEvEntries.filter((e) => e.income > 0 || e.expense > 0 || (budgetByEvent[e.event] || 0) > 0);
+    const activeEvList = allEvEntries.filter((e) => {
+      const hasOpen = m.openingTotal > 0 && e.event === openFundName;
+      return e.income > 0 || e.expense > 0 || (budgetByEvent[e.event] || 0) > 0 || hasOpen;
+    });
     const txEvList = allEvEntries.filter((e) => e.income > 0 || e.expense > 0);
 
     if (!activeEvList.length) {
@@ -1141,9 +1148,10 @@
       `;
     } else {
       $('eventCardsGrid').innerHTML = activeEvList.map((e) => {
-        const net = e.income - e.expense;
+        const fundOpening = (e.event === openFundName) ? m.openingTotal : 0;
+        const net = fundOpening + e.income - e.expense;
         const bud = budgetByEvent[e.event] || 0;
-        const base = bud > 0 ? bud : e.income;
+        const base = bud > 0 ? bud : (fundOpening + e.income);
         const pct = base > 0 ? Math.min(100, Math.round((e.expense / base) * 100)) : (e.expense > 0 ? 100 : 0);
         const fillCls = bud > 0 && e.expense > bud ? 'over' : (bud > 0 && pct >= 80 ? 'warn' : 'ok');
         return `
@@ -1157,7 +1165,8 @@
               <div><small>${esc(t('expense'))}</small><span class="exp">${fmt(e.expense)}</span></div>
               <div><small>${esc(t('net'))}</small><span class="bal">${fmt(net)}</span></div>
             </div>
-            ${bud > 0 ? `<div class="muted-note" style="margin-top:8px;font-size:11px;font-weight:600">🎯 ${esc(t('estBudget'))}: ${fmt(bud)} • ${pct}% ${esc(t('usedLabel'))}</div>` : ''}
+            ${fundOpening > 0 ? `<div class="muted-note" style="margin-top:6px;font-size:11px;font-weight:500">${esc(t('openingPrefix'))}: ${fmt(fundOpening)}</div>` : ''}
+            ${bud > 0 ? `<div class="muted-note" style="margin-top:4px;font-size:11px;font-weight:600">🎯 ${esc(t('estBudget'))}: ${fmt(bud)} • ${pct}% ${esc(t('usedLabel'))}</div>` : ''}
             <div class="progress-bar"><div class="progress-fill ${fillCls}" style="width:${pct}%"></div></div>
           </div>
         `;
@@ -1349,7 +1358,9 @@
       }).join('');
       const gVar = gEst - gAct;
       const gPct = gEst > 0 ? Math.round((gAct / gEst) * 100) : 0;
-      const gFunded = state.transactions
+      const openFundForBud = state.settings.opening_fund || state.lists.events[0] || 'General Fund';
+      const gOpen = (ev === openFundForBud) ? (num(state.settings.opening_cash) + num(state.settings.opening_gpay) + num(state.settings.opening_bank)) : 0;
+      const gFunded = gOpen + state.transactions
         .filter((tx) => tx.type === 'Income' && tx.event === ev)
         .reduce((s, tx) => s + num(tx.income || tx.amount), 0);
       return `
@@ -1514,10 +1525,11 @@
     const pendingMembers = Object.values(m.byMember).filter((x) => x.pending > 0);
     const scopedBudgets = ctx.tag ? [] : state.budgets.filter((b) => (!ctx.scope || b.event === ctx.scope) && (!ctx.category || b.category === ctx.category));
 
+    const openFundTag = s.opening_fund ? ` (${esc(term(s.opening_fund))})` : '';
     const openingRows = ctx.includeOpening ? `
-      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeCash'))}</td><td class="num">${fmt(m.openCash)}</td></tr>
-      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeGpay'))}</td><td class="num">${fmt(m.openGpay)}</td></tr>
-      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeBank'))}</td><td class="num">${fmt(m.openBank)}</td></tr>
+      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeCash'))}${openFundTag}</td><td class="num">${fmt(m.openCash)}</td></tr>
+      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeGpay'))}${openFundTag}</td><td class="num">${fmt(m.openGpay)}</td></tr>
+      <tr><td>${esc(t('openingBal'))} — ${esc(t('modeBank'))}${openFundTag}</td><td class="num">${fmt(m.openBank)}</td></tr>
     ` : '';
 
     const budgetSection = scopedBudgets.length ? `
@@ -1962,8 +1974,10 @@
       const evOpts = state.lists.events.map((e) => `<option value="${esc(e)}">${esc(term(e))}</option>`).join('');
       $('allocFromFund').innerHTML = evOpts;
       $('allocToFund').innerHTML = evOpts;
-      $('allocFromFund').value = state.lists.events[0] || 'General Fund';
-      $('allocToFund').value = state.lists.events[1] || state.lists.events[0] || 'General Fund';
+      const openFund = state.settings.opening_fund || state.lists.events[0] || 'General Fund';
+      $('allocFromFund').value = state.lists.events.includes(openFund) ? openFund : (state.lists.events[0] || 'General Fund');
+      const altFund = state.lists.events.find((e) => e !== $('allocFromFund').value) || $('allocFromFund').value;
+      $('allocToFund').value = altFund;
       $('allocMode').innerHTML = state.lists.paymentModes.map((pm) => `<option value="${esc(pm)}">${esc(term(pm))}</option>`).join('');
       $('allocDate').value = todayIso();
       $('allocAmount').value = '';
@@ -2131,6 +2145,12 @@
     $('setOpenCash').value = num(s.opening_cash);
     $('setOpenGpay').value = num(s.opening_gpay);
     $('setOpenBank').value = num(s.opening_bank);
+    if ($('setOpeningFund')) {
+      const evs = state.lists.events.length ? state.lists.events : ['General Fund'];
+      $('setOpeningFund').innerHTML = evs.map((e) => `<option value="${esc(e)}">${esc(term(e))}</option>`).join('');
+      const curOF = s.opening_fund || evs[0];
+      $('setOpeningFund').value = evs.includes(curOF) ? curOF : evs[0];
+    }
     $('setSig1Role').value = s.signatory_1_role || 'Vicar / President';
     $('setSig1Name').value = s.signatory_1_name || '';
     $('setSig2Role').value = s.signatory_2_role || 'Secretary';
@@ -2181,6 +2201,7 @@
       opening_cash: num($('setOpenCash').value),
       opening_gpay: num($('setOpenGpay').value),
       opening_bank: num($('setOpenBank').value),
+      opening_fund: ($('setOpeningFund') && $('setOpeningFund').value) || (state.lists.events[0] || 'General Fund'),
       signatory_1_role: $('setSig1Role').value.trim() || 'Vicar / President',
       signatory_1_name: $('setSig1Name').value.trim(),
       signatory_2_role: $('setSig2Role').value.trim() || 'Secretary',

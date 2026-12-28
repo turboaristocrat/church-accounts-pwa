@@ -207,7 +207,7 @@ function getSheet_(name) {
 
 function readSettingsMap_() {
   var sh = getSheet_(SHEET_NAMES.SETTINGS);
-  var vals = sh.getRange('A3:B20').getValues();
+  var vals = sh.getRange('A3:B21').getValues();
   var map = {};
   for (var i = 0; i < vals.length; i++) {
     var k = String(vals[i][0] || '').trim();
@@ -445,6 +445,7 @@ function buildPayload_(pin) {
     opening_cash: num_(sm.opening_cash),
     opening_gpay: num_(sm.opening_gpay),
     opening_bank: num_(sm.opening_bank),
+    opening_fund: String(sm.opening_fund || '').trim(),
     require_pin_for_view: String(sm.require_pin_for_view || 'NO').toUpperCase() === 'YES',
     drive_folder_id: String(sm.drive_folder_id || '').trim(),
     currency_symbol: String(sm.currency_symbol || '₹'),
@@ -796,7 +797,8 @@ function saveSettings_(s) {
     opening_bank: 16,
     require_pin_for_view: 18,
     drive_folder_id: 19,
-    currency_symbol: 20
+    currency_symbol: 20,
+    opening_fund: 21
   };
   for (var k in keyRows) {
     if (Object.prototype.hasOwnProperty.call(s, k) && s[k] !== undefined) {
@@ -804,6 +806,7 @@ function saveSettings_(s) {
       if (k === 'opening_cash' || k === 'opening_gpay' || k === 'opening_bank') val = num_(val);
       else if (k === 'require_pin_for_view') val = (val === true || String(val).toUpperCase() === 'YES') ? 'YES' : 'NO';
       else if (k === 'drive_folder_id') val = extractDriveFolderId_(val);
+      else if (k === 'opening_fund') sh.getRange(21, 1).setValue('opening_fund');
       sh.getRange(keyRows[k], 2).setValue(val);
     }
   }
