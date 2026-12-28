@@ -178,6 +178,11 @@ function doPost(e) {
       return jsonOut({ ok: true, file: uploaded });
     }
 
+    if (action === 'parseReceipt') {
+      var parsedRec = parseReceipt_(body.base64 || '', body.mimeType || 'image/jpeg');
+      return jsonOut({ ok: true, receipt: parsedRec });
+    }
+
     return jsonOut({ ok: false, error: 'Unknown POST action: ' + action });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err && err.message ? err.message : err) });
@@ -854,4 +859,127 @@ function uploadBillPhoto_(base64Data, mimeType, fileName) {
   var file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return { fileId: file.getId(), name: file.getName(), url: file.getUrl() };
+}
+
+// ---------------------------------------------------------------------------
+// AI Receipt Parsing (Gemini Vision via Script Properties GEMINI_API_KEY)
+// ---------------------------------------------------------------------------
+function parseReceipt_(base64Data, mimeType) {
+  if (!base64Data) throw new Error('Empty receipt image.');
+  var props = PropertiesService.getScriptProperties();
+  var apiKey = String(props.getProperty('GEMINI_API_KEY') || '').trim();
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY not set. Add it in Apps Script → Project Settings → Script Properties.');
+  }
+
+  var cleanB64 = String(base64Data);
+  var commaIdx = cleanB64.indexOf(',');
+  if (commaIdx !== -1) cleanB64 = cleanB64.slice(commaIdx + 1);
+
+  var customModel = String(props.getProperty('GEMINI_MODEL') || '').trim();
+  var modelsToTry = customModel
+    ? [customModel]
+    : ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+
+  var prompt = [
+    'Read this bill/receipt photo (may be English, Malayalam, printed, thermal, or handwritten Indian receipt).',
+    'Extract strictly valid JSON matching this schema:',
+    '{',
+    '  "vendor": "short shop or vendor name, empty string if unclear",',
+    '  "date": "YYYY-MM-DD if clearly shown, else empty string",',
+    '  "billRef": "invoice/bill number if shown, else empty string",',
+    '  "total": 0,',
+    '  "items": [',
+    '    { "name": "item name", "qty": "quantity e.g. 2 or 500g or empty", "unitPrice": 0, "amount": 0 }',
+    '  ]',
+    '}',
+    'Rules:',
+    '- Return exact numbers (no currency symbols) for total, unitPrice, and amount.',
+    '- Include every line item visible. Do not invent items.',
+    '- Keep item names concise and readable (translate Malayalam only if ambiguous, otherwise keep clean English or Malayalam as written).',
+    '- If there are discounts, taxes, or delivery charges, include them as line items or ensure total matches the grand total on the bill.'
+  ].join('\n');
+
+  var payload = {
+    contents: [{
+      parts: [
+        { text: prompt },
+        { inline_data: { mime_type: mimeType || 'image/jpeg', data: cleanB64 } }
+      ]
+    }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      temperature: 0.1
+    }
+  };
+
+  var lastErr = '';
+  var rawText = '';
+  var usedModel = '';
+
+  for (var i = 0; i < modelsToTry.length; i++) {
+    var model = modelsToTry[i];
+    var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+    var res = UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': apiKey },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+    var code = res.getResponseCode();
+    var bodyText = res.getContentText() || '';
+    if (code >= 200 && code < 300) {
+      var json = JSON.parse(bodyText);
+      var cands = json.candidates || [];
+      if (cands.length && cands[0].content && cands[0].content.parts && cands[0].content.parts.length) {
+        rawText = String(cands[0].content.parts[0].text || '').trim();
+        usedModel = model;
+        break;
+      }
+      lastErr = 'Empty response from ' + model;
+    } else if (code === 404 && i < modelsToTry.length - 1) {
+      lastErr = 'Model not found: ' + model;
+      continue;
+    } else {
+      try {
+        var eObj = JSON.parse(bodyText);
+        lastErr = (eObj.error && eObj.error.message) ? eObj.error.message : ('HTTP ' + code);
+      } catch (e) {
+        lastErr = 'HTTP ' + code;
+      }
+      if (code !== 404) break;
+    }
+  }
+
+  if (!rawText) throw new Error('Receipt scan failed: ' + (lastErr || 'No output'));
+
+  // Strip optional markdown code fences just in case
+  rawText = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  var data = JSON.parse(rawText);
+  var items = Array.isArray(data.items) ? data.items : [];
+  var lines = [];
+  for (var j = 0; j < items.length; j++) {
+    var it = items[j] || {};
+    var name = String(it.name || '').trim();
+    if (!name) continue;
+    var qty = String(it.qty !== undefined && it.qty !== null ? it.qty : '').trim();
+    var unitP = num_(it.unitPrice);
+    var amt = num_(it.amount);
+    var line = name;
+    if (qty && unitP > 0) line += ' (' + qty + ' × ₹' + unitP + ')';
+    else if (qty) line += ' (' + qty + ')';
+    if (amt > 0) line += ' = ₹' + amt;
+    lines.push(line);
+  }
+
+  return {
+    vendor: String(data.vendor || '').trim(),
+    date: formatDateIso_(data.date),
+    billRef: String(data.billRef || '').trim(),
+    total: num_(data.total),
+    items: items,
+    breakdown: lines.join('\n'),
+    modelUsed: usedModel
+  };
 }

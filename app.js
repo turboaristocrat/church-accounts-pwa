@@ -213,6 +213,8 @@
       pendingDesc: 'Pending (To Reimburse)',
       billRef: 'Bill Ref / No.',
       billPhoto: 'Bill Photo (Google Drive Upload)',
+      scanReceipt: '✨ Scan Receipt',
+      scanningReceipt: 'Scanning bill...',
       moreOptions: '+ More details (Fund, Tags, Bill photo, Notes)',
       takeUploadPhoto: 'Snap / Choose Photo',
       notes: 'Notes (Optional)',
@@ -444,6 +446,8 @@
       pendingDesc: 'ബാക്കിയുണ്ട് (തിരികെ കൊടുക്കണം)',
       billRef: 'ബിൽ നമ്പർ / റഫറൻസ്',
       billPhoto: 'ബിൽ ഫോട്ടോ (Google Drive)',
+      scanReceipt: '✨ ബിൽ സ്കാൻ ചെയ്യുക',
+      scanningReceipt: 'ബിൽ വായിക്കുന്നു...',
       moreOptions: '+ കൂടുതൽ വിവരങ്ങൾ (ഫണ്ട്, ടാഗ്, ബിൽ, നോട്ട്)',
       takeUploadPhoto: 'ഫോട്ടോ എടുക്കാം / തിരഞ്ഞെടുക്കാം',
       notes: 'കുറിപ്പുകൾ (ഐച്ഛികം)',
@@ -581,6 +585,7 @@
   let currentTxType = 'Expense';
   let activeCatListType = 'expenseCategory';
   let pendingPhotoFile = null;
+  let scanOnPick = false;
   let pinPromptCallback = null;
   let deferredInstallPrompt = null;
   let toastTimer = null;
@@ -2365,6 +2370,68 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  async function handleScanReceipt() {
+    if (!isLiveConfigured()) {
+      showToast('Connect Google Sheet first (Settings → Web App URL).', 3600);
+      return;
+    }
+    if (!navigator.onLine) {
+      showToast(t('offline'));
+      return;
+    }
+    if (!pendingPhotoFile) {
+      scanOnPick = true;
+      $('txPhotoInput').click();
+      return;
+    }
+
+    const btn = $('scanReceiptBtn');
+    btn.disabled = true;
+    $('photoStatus').textContent = t('scanningReceipt');
+    try {
+      const res = await apiPost({
+        action: 'parseReceipt',
+        base64: pendingPhotoFile.base64,
+        mimeType: pendingPhotoFile.mimeType
+      });
+      if (!res.ok) {
+        const msg = String(res.error || 'Scan failed');
+        if (/unknown post action/i.test(msg)) {
+          throw new Error('Update Code.gs & deploy New version in Google Sheets.');
+        }
+        throw new Error(msg);
+      }
+      const r = res.receipt || {};
+      if (r.breakdown) {
+        const existingNotes = $('txNotes').value.trim();
+        $('txNotes').value = existingNotes ? (existingNotes + '\n' + r.breakdown) : r.breakdown;
+      }
+      if (num(r.total) > 0 && num($('txAmount').value) <= 0) {
+        $('txAmount').value = num(r.total);
+      }
+      if (r.date && !$('txDate').value) {
+        $('txDate').value = r.date;
+      } else if (r.date && $('txDate').value === todayIso() && r.date !== todayIso()) {
+        $('txDate').value = r.date;
+      }
+      if (r.billRef && !$('txBillRef').value.trim()) {
+        $('txBillRef').value = r.billRef;
+      }
+      if (r.vendor && !$('txDescription').value.trim()) {
+        $('txDescription').value = r.vendor;
+      }
+      if ($('txMoreDetails')) $('txMoreDetails').open = true;
+      const itemCount = Array.isArray(r.items) ? r.items.length : 0;
+      $('photoStatus').textContent = itemCount ? `Scanned ${itemCount} item(s) ✓` : 'Scanned (no line items found)';
+      showToast(itemCount ? `✨ ${itemCount} item(s) added to Notes!` : 'Receipt scanned!', 3400);
+    } catch (err) {
+      $('photoStatus').textContent = '⚠️ ' + err.message;
+      showToast(err.message, 4800);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   function bindEvents() {
     document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => switchTab(b.getAttribute('data-tab'))));
     document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => switchTab(b.getAttribute('data-goto'))));
@@ -2428,13 +2495,21 @@
 
     $('txPhotoInput').addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
-      if (!file) return;
+      if (!file) { scanOnPick = false; return; }
       $('photoStatus').textContent = 'Compressing...';
       try {
         pendingPhotoFile = await compressImage(file);
         $('photoStatus').textContent = isLiveConfigured() ? `Ready: ${pendingPhotoFile.fileName}` : 'Connect Google Sheet to upload photo';
-      } catch { $('photoStatus').textContent = 'Could not read image'; }
+        if (scanOnPick) {
+          scanOnPick = false;
+          handleScanReceipt();
+        }
+      } catch {
+        scanOnPick = false;
+        $('photoStatus').textContent = 'Could not read image';
+      }
     });
+    if ($('scanReceiptBtn')) $('scanReceiptBtn').addEventListener('click', handleScanReceipt);
 
     $('txForm').addEventListener('submit', handleSaveTx);
     $('deleteTxBtn').addEventListener('click', handleDeleteTx);
