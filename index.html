@@ -62,7 +62,7 @@
       </button>
       <button class="nav-tab" data-tab="settlements" type="button">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span data-i18n="navSettlements">Settlements</span>
+        <span data-i18n="navPeople">Donors & Dues</span>
       </button>
       <button class="nav-tab" data-tab="report" type="button">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
@@ -191,9 +191,12 @@
 
     <!-- TAB 3: BUDGETING (Dedicated Section) -->
     <section id="tab-events" class="tab-panel no-print">
-      <div class="section-head" style="margin-top:0">
+      <div class="section-head" style="margin-top:0;gap:8px;flex-wrap:wrap">
         <h2 data-i18n="budgetPlanner">Budgeting & Variance Planner</h2>
-        <button id="addBudgetBtn" class="btn-primary btn-sm-pad" type="button" data-i18n="addBudgetItem">+ Add Budget Item</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button id="manageCatsBudgetBtn" class="btn-secondary btn-sm-pad" type="button" data-i18n="manageCats">Manage Categories</button>
+          <button id="addBudgetBtn" class="btn-primary btn-sm-pad" type="button" data-i18n="addBudgetItem">+ Add Budget Item</button>
+        </div>
       </div>
       <div class="kpi-grid budget-kpi-grid">
         <div class="kpi-card">
@@ -221,18 +224,39 @@
       <div id="budgetGroups"></div>
     </section>
 
-    <!-- TAB 4: SETTLEMENTS -->
+    <!-- TAB 4: DONORS & SETTLEMENTS -->
     <section id="tab-settlements" class="tab-panel no-print">
-      <div class="card highlight-amber">
-        <div class="settle-summary-row">
-          <div>
-            <span class="kpi-label" data-i18n="totalPendingReimburse">Total Pending Reimbursement</span>
-            <div class="settle-big" id="settleTotalPending">₹0.00</div>
-          </div>
-          <div class="muted-note right" data-i18n="settleDesc">Expenses paid from members' pockets not yet reimbursed by treasury.</div>
-        </div>
+      <div class="sub-toggle">
+        <button id="subTabDues" class="sub-btn active" type="button" data-i18n="subReimburse">Reimbursements (Dues)</button>
+        <button id="subTabDonors" class="sub-btn" type="button" data-i18n="subDonors">Donors & Contributions</button>
       </div>
-      <div id="settlementsList" class="settlement-list"></div>
+
+      <div id="duesPane">
+        <div class="card highlight-amber">
+          <div class="settle-summary-row">
+            <div>
+              <span class="kpi-label" data-i18n="totalPendingReimburse">Total Pending Reimbursement</span>
+              <div class="settle-big" id="settleTotalPending">₹0.00</div>
+            </div>
+            <div class="muted-note right" data-i18n="settleDesc">Expenses paid from members' pockets not yet reimbursed by treasury.</div>
+          </div>
+        </div>
+        <div id="settlementsList" class="settlement-list"></div>
+      </div>
+
+      <div id="donorsPane" class="hidden">
+        <div class="card highlight-green">
+          <div class="settle-summary-row">
+            <div>
+              <span class="kpi-label" data-i18n="totalDonationsLabel">Total Donations & Contributions</span>
+              <div class="settle-big inc-color" id="donorsTotalAmt">₹0.00</div>
+              <small class="muted-note" id="donorsCountSub">0 donors</small>
+            </div>
+            <button id="addDonationBtn" class="btn-primary" style="background:var(--inc)" type="button" data-i18n="addDonationBtn">+ Add Donation</button>
+          </div>
+        </div>
+        <div id="donorsList" class="settlement-list"></div>
+      </div>
     </section>
 
     <!-- TAB 5: FINANCIAL REPORT -->
@@ -263,10 +287,20 @@
           </label>
         </div>
         <div class="report-toggle-row">
-          <label class="check-inline">
-            <input id="repIncludeTx" type="checkbox" checked />
-            <span data-i18n="includeTxList">Include itemized transaction list</span>
-          </label>
+          <div class="toggle-group">
+            <label class="check-inline">
+              <input id="repIncludeTx" type="checkbox" checked />
+              <span data-i18n="includeTxList">Include itemized transaction list</span>
+            </label>
+            <label class="check-inline">
+              <input id="repIncludeNotes" type="checkbox" checked />
+              <span data-i18n="includeNotesOpt">Include notes / item breakdown</span>
+            </label>
+            <label class="check-inline">
+              <input id="repIncludeDonors" type="checkbox" />
+              <span data-i18n="includeDonorsOpt">Include donor list</span>
+            </label>
+          </div>
           <span id="repMatchCount" class="muted-note"></span>
         </div>
       </div>
@@ -311,7 +345,7 @@
     </button>
     <button class="bnav-item" data-tab="settlements" type="button">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-      <span data-i18n="navSettleShort">Dues</span>
+      <span data-i18n="navPeopleShort">Donors</span>
     </button>
     <button class="bnav-item" data-tab="report" type="button">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -349,12 +383,12 @@
 
         <div class="form-grid-2">
           <label class="field">
-            <span data-i18n="event">Event</span>
+            <span data-i18n="event">Fund / Program</span>
             <input id="txEvent" list="eventsDatalist" class="input" required />
             <datalist id="eventsDatalist"></datalist>
           </label>
           <label class="field">
-            <span data-i18n="category">Category</span>
+            <span class="label-row"><span data-i18n="category">Category</span><button type="button" class="inline-link-btn" id="txManageCatsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
             <input id="txCategory" list="categoriesDatalist" class="input" required />
             <datalist id="categoriesDatalist"></datalist>
           </label>
@@ -407,8 +441,8 @@
         </div>
 
         <label class="field">
-          <span data-i18n="notes">Notes (Optional)</span>
-          <textarea id="txNotes" rows="2" class="input"></textarea>
+          <span data-i18n="notesBreakdown">Notes / Item Breakdown (Optional)</span>
+          <textarea id="txNotes" rows="3" class="input" data-i18n-placeholder="notesBreakdownPlaceholder" placeholder="e.g., Cups 50x2=100, Tea 20x15=300, Water 10x20=200 (toggle in Report to include/hide)"></textarea>
         </label>
 
         <div class="modal-footer">
@@ -522,6 +556,7 @@
 
         <div class="modal-footer">
           <button id="clearLocalBtn" type="button" class="btn-danger" data-i18n="clearLocal">Clear Local Data</button>
+          <button id="manageCatsSettingsBtn" type="button" class="btn-secondary" data-i18n="manageCats">Manage Categories</button>
           <div class="spacer"></div>
           <button type="button" class="btn-secondary" data-close="settingsModal" data-i18n="cancel">Cancel</button>
           <button type="submit" class="btn-primary" data-i18n="saveSettings">Save Settings</button>
@@ -545,7 +580,7 @@
           <input id="budEvent" list="eventsDatalist" class="input" required />
         </label>
         <label class="field">
-          <span data-i18n="category">Expense Category</span>
+          <span class="label-row"><span data-i18n="category">Expense Category</span><button type="button" class="inline-link-btn" id="budManageCatsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
           <input id="budCategory" list="expCatsDatalist" class="input" required />
           <datalist id="expCatsDatalist"></datalist>
         </label>
@@ -568,6 +603,30 @@
           <button id="saveBudBtn" type="submit" class="btn-primary" data-i18n="save">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Manage Categories & Funds -->
+  <div id="manageCatsModal" class="modal hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="manageCatsModal"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 data-i18n="manageCatsTitle">Manage Categories & Funds</h2>
+        <button class="btn-close" data-close="manageCatsModal" type="button">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="sub-toggle">
+          <button type="button" class="sub-btn active" data-cat-tab="expenseCategory" data-i18n="catTabExpense">Expense</button>
+          <button type="button" class="sub-btn" data-cat-tab="incomeCategory" data-i18n="catTabIncome">Income</button>
+          <button type="button" class="sub-btn" data-cat-tab="event" data-i18n="catTabFunds">Funds</button>
+        </div>
+        <div class="inline-form" style="margin-top:0">
+          <input id="newCatInput" type="text" class="input" data-i18n-placeholder="newCatPlaceholder" placeholder="New category or fund name..." />
+          <button id="addCatBtn" class="btn-primary" type="button" data-i18n="add">Add</button>
+        </div>
+        <p class="muted-note" data-i18n="renameCatNote">Renaming automatically updates matching Transactions & Budget rows.</p>
+        <div id="manageCatsList" class="cat-manage-list"></div>
+      </div>
     </div>
   </div>
 

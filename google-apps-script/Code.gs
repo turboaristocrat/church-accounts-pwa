@@ -164,6 +164,11 @@ function doPost(e) {
       return jsonOut({ ok: true, data: buildPayload_(pin) });
     }
 
+    if (action === 'manageList') {
+      manageList_(body.listType || '', body.op || '', body.oldValue || '', body.newValue || '');
+      return jsonOut({ ok: true, data: buildPayload_(pin) });
+    }
+
     if (action === 'uploadBillPhoto') {
       var uploaded = uploadBillPhoto_(body.base64 || '', body.mimeType || 'image/jpeg', body.fileName || '');
       return jsonOut({ ok: true, file: uploaded });
@@ -279,6 +284,90 @@ function addListItem_(listType, value) {
   else if (listType === 'incomeCategory') addToColumnList_('F', 3, 14, value);
   else if (listType === 'expenseCategory') addToColumnList_('G', 3, 17, value);
   else if (listType === 'member') addToColumnList_('J', 3, 32, value);
+}
+
+function getListSpec_(listType) {
+  if (listType === 'event' || listType === 'fund') return { col: 'E', start: 3, end: 12, txCol: 4, budCol: 2 };
+  if (listType === 'incomeCategory') return { col: 'F', start: 3, end: 14, txCol: 5, budCol: 0 };
+  if (listType === 'expenseCategory') return { col: 'G', start: 3, end: 17, txCol: 5, budCol: 3 };
+  return null;
+}
+
+function manageList_(listType, op, oldValue, newValue) {
+  var spec = getListSpec_(listType);
+  if (!spec) throw new Error('Invalid list type: ' + listType);
+  var sh = getSheet_(SHEET_NAMES.SETTINGS);
+  var oldV = String(oldValue || '').trim();
+  var newV = String(newValue || '').trim();
+
+  if (op === 'add') {
+    if (!newV) throw new Error('Name cannot be empty.');
+    addToColumnList_(spec.col, spec.start, spec.end, newV);
+    return;
+  }
+
+  var vals = sh.getRange(spec.col + spec.start + ':' + spec.col + spec.end).getValues();
+  if (op === 'rename') {
+    if (!oldV || !newV) throw new Error('Both old and new names are required.');
+    var found = false;
+    for (var i = 0; i < vals.length; i++) {
+      if (String(vals[i][0] || '').trim().toLowerCase() === oldV.toLowerCase()) {
+        sh.getRange(spec.col + (spec.start + i)).setValue(newV);
+        found = true;
+      }
+    }
+    if (!found) addToColumnList_(spec.col, spec.start, spec.end, newV);
+
+    // Cascade rename in Transactions
+    var txSh = getSheet_(SHEET_NAMES.TRANSACTIONS);
+    var lastTx = txSh.getLastRow();
+    if (lastTx >= 3 && spec.txCol) {
+      var txRange = txSh.getRange(3, spec.txCol, lastTx - 2, 1);
+      var txVals = txRange.getValues();
+      var txTypeVals = txSh.getRange(3, 3, lastTx - 2, 1).getValues();
+      var changedTx = false;
+      for (var t = 0; t < txVals.length; t++) {
+        var cur = String(txVals[t][0] || '').trim();
+        var tType = String(txTypeVals[t][0] || '').trim();
+        var typeMatch = (listType === 'event' || listType === 'fund') ||
+          (listType === 'incomeCategory' && tType === 'Income') ||
+          (listType === 'expenseCategory' && tType === 'Expense');
+        if (typeMatch && cur.toLowerCase() === oldV.toLowerCase()) {
+          txVals[t][0] = newV;
+          changedTx = true;
+        }
+      }
+      if (changedTx) txRange.setValues(txVals);
+    }
+
+    // Cascade rename in Budget
+    if (spec.budCol) {
+      var budSh = getSheet_(SHEET_NAMES.BUDGET);
+      var budRange = budSh.getRange(8, spec.budCol, 30, 1);
+      var budVals = budRange.getValues();
+      var changedBud = false;
+      for (var b = 0; b < budVals.length; b++) {
+        if (String(budVals[b][0] || '').trim().toLowerCase() === oldV.toLowerCase()) {
+          budVals[b][0] = newV;
+          changedBud = true;
+        }
+      }
+      if (changedBud) budRange.setValues(budVals);
+    }
+    return;
+  }
+
+  if (op === 'delete') {
+    if (!oldV) return;
+    var kept = [];
+    for (var d = 0; d < vals.length; d++) {
+      var item = String(vals[d][0] || '').trim();
+      if (item && item.toLowerCase() !== oldV.toLowerCase()) kept.push([item]);
+    }
+    while (kept.length < (spec.end - spec.start + 1)) kept.push(['']);
+    sh.getRange(spec.col + spec.start + ':' + spec.col + spec.end).setValues(kept);
+    return;
+  }
 }
 
 // ---------------------------------------------------------------------------

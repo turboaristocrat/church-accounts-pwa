@@ -85,8 +85,30 @@
       navHome: 'Home',
       navTransactions: 'Ledger',
       navBudget: 'Budget',
-      navSettlements: 'Settlements',
-      navSettleShort: 'Dues',
+      navPeople: 'Donors & Dues',
+      navPeopleShort: 'Donors',
+      subReimburse: 'Reimbursements (Dues)',
+      subDonors: 'Donors & Contributions',
+      totalDonationsLabel: 'Total Donations & Contributions',
+      addDonationBtn: '+ Add Donation',
+      donorsCountSuffix: 'donors',
+      emptyDonors: 'No donations with donor names yet. Tap "+ Add Donation" to record one.',
+      manageCats: 'Manage Categories',
+      manageCatsTitle: 'Manage Categories & Funds',
+      catTabExpense: 'Expense',
+      catTabIncome: 'Income',
+      catTabFunds: 'Funds',
+      newCatPlaceholder: 'New category or fund name...',
+      add: 'Add',
+      edit: 'Edit',
+      editAddShort: '+ Edit / Add',
+      renameCatNote: 'Renaming automatically updates matching Transactions & Budget rows.',
+      notesBreakdown: 'Notes / Item Breakdown (Optional)',
+      notesBreakdownPlaceholder: 'e.g., Cups 50x2=100, Tea 20x15=300, Water 10x20=200 (toggle in Report to include/hide)',
+      includeNotesOpt: 'Include notes / item breakdown',
+      includeDonorsOpt: 'Include donor list',
+      donorsReportTitle: 'Donors & Contributors',
+      contributionsWord: 'entries',
       navReport: 'Report',
       kpiNetBalance: 'Net Balance',
       kpiTotalIncome: 'Total Income',
@@ -257,8 +279,30 @@
       navHome: 'ഹോം',
       navTransactions: 'വരവ്-ചെലവ്',
       navBudget: 'ബജറ്റ്',
-      navSettlements: 'തിരികെ നൽകാൻ',
-      navSettleShort: 'ബാക്കി',
+      navPeople: 'ദാതാക്കളും ബാക്കിയും',
+      navPeopleShort: 'ദാതാക്കൾ',
+      subReimburse: 'തിരികെ നൽകാൻ (Dues)',
+      subDonors: 'സംഭാവനകളും ദാതാക്കളും',
+      totalDonationsLabel: 'ആകെ സംഭാവനകൾ & നൽകിയ തുക',
+      addDonationBtn: '+ സംഭാവന ചേർക്കുക',
+      donorsCountSuffix: 'ദാതാക്കൾ',
+      emptyDonors: 'പേര് സഹിതമുള്ള സംഭാവനകളൊന്നും ഇതുവരെ ചേർത്തിട്ടില്ല. "+ സംഭാവന ചേർക്കുക" അമർത്തുക.',
+      manageCats: 'കാറ്റഗറി മാനേജ്',
+      manageCatsTitle: 'കാറ്റഗറികളും ഫണ്ടുകളും മാനേജ് ചെയ്യുക',
+      catTabExpense: 'ചെലവ്',
+      catTabIncome: 'വരവ്',
+      catTabFunds: 'ഫണ്ടുകൾ',
+      newCatPlaceholder: 'പുതിയ കാറ്റഗറി അല്ലെങ്കിൽ ഫണ്ട് പേര്...',
+      add: 'ചേർക്കുക',
+      edit: 'മാറ്റുക',
+      editAddShort: '+ മാറ്റുക / ചേർക്കുക',
+      renameCatNote: 'പേര് മാറ്റിയാൽ Matching വരവ്-ചെലവ് & ബജറ്റ് വരികളും തനിയെ മാറും.',
+      notesBreakdown: 'കുറിപ്പുകൾ / വിശദാംശങ്ങൾ (ഐച്ഛികം)',
+      notesBreakdownPlaceholder: 'ഉദാ: കപ്പ് 50x2=100, ചായ 20x15=300, വെള്ളം 10x20=200 (റിപ്പോർട്ടിൽ കാണിക്കണോ വേണ്ടയോ എന്ന് തിരഞ്ഞെടുക്കാം)',
+      includeNotesOpt: 'നോട്ടുകൾ / വിശദാംശങ്ങൾ റിപ്പോർട്ടിൽ ചേർക്കുക',
+      includeDonorsOpt: 'ദാതാക്കളുടെ ലിസ്റ്റ് റിപ്പോർട്ടിൽ ചേർക്കുക',
+      donorsReportTitle: 'സംഭാവന നൽകിയവരുടെ പട്ടിക',
+      contributionsWord: 'തവണ',
       navReport: 'റിപ്പോർട്ട്',
       kpiNetBalance: 'നീക്കിയിരിപ്പ്',
       kpiTotalIncome: 'ആകെ വരവ്',
@@ -458,6 +502,7 @@
   let state = loadState();
   let activeTab = 'dashboard';
   let currentTxType = 'Expense';
+  let activeCatListType = 'expenseCategory';
   let pendingPhotoFile = null;
   let pinPromptCallback = null;
   let deferredInstallPrompt = null;
@@ -1081,6 +1126,42 @@
     $('settlementsList').querySelectorAll('[data-settle-member]').forEach((btn) => {
       btn.addEventListener('click', () => handleMarkSettled(btn.getAttribute('data-settle-member')));
     });
+
+    // Donors & Contributions pane (derived from Income transactions with Paid By / Donor name)
+    const donorsMap = {};
+    let totalDonated = 0;
+    for (const tx of state.transactions) {
+      if (tx.type !== 'Income') continue;
+      const amt = num(tx.income || tx.amount);
+      if (amt <= 0) continue;
+      const name = String(tx.paidBy || '').trim();
+      const cat = String(tx.category || '').trim();
+      const isDonation = /donat|sponsor|pledge|tithe|gift/i.test(cat);
+      if (!name && !isDonation) continue;
+      const key = name || '(Anonymous Donor)';
+      if (!donorsMap[key]) donorsMap[key] = { name: key, total: 0, count: 0, events: new Set(), cats: new Set() };
+      donorsMap[key].total += amt;
+      donorsMap[key].count++;
+      donorsMap[key].events.add(tx.event || 'General Fund');
+      if (cat) donorsMap[key].cats.add(cat);
+      totalDonated += amt;
+    }
+    const donors = Object.values(donorsMap).sort((a, b) => b.total - a.total);
+    if ($('donorsTotalAmt')) $('donorsTotalAmt').textContent = fmt(totalDonated);
+    if ($('donorsCountSub')) $('donorsCountSub').textContent = `${donors.length} ${t('donorsCountSuffix')}`;
+    if ($('donorsList')) {
+      $('donorsList').innerHTML = !donors.length
+        ? `<div class="empty-state"><div class="empty-icon">🙏</div><p>${esc(t('emptyDonors'))}</p></div>`
+        : donors.map((d) => `
+          <div class="settle-card">
+            <div>
+              <div class="settle-name">${esc(d.name)}</div>
+              <div class="settle-nums">${[...d.cats].map(term).map(esc).join(', ')} • ${[...d.events].map(term).map(esc).join(', ')} (${d.count} ${esc(t('contributionsWord'))})</div>
+            </div>
+            <div class="settle-due-amt inc-color">${fmt(d.total)}</div>
+          </div>
+        `).join('');
+    }
   }
 
   function getReportContext() {
@@ -1089,6 +1170,8 @@
     const from = ($('repFrom') && $('repFrom').value) || '';
     const to = ($('repTo') && $('repTo').value) || '';
     const includeTx = !$('repIncludeTx') || $('repIncludeTx').checked;
+    const includeNotes = !$('repIncludeNotes') || $('repIncludeNotes').checked;
+    const includeDonors = !!($('repIncludeDonors') && $('repIncludeDonors').checked);
 
     const filteredTx = state.transactions.filter((tx) => {
       if (scope && tx.event !== scope) return false;
@@ -1103,7 +1186,7 @@
       ? `${from || 'Start'} to ${to || 'Present'}`
       : (preset === 'settings' ? `${state.settings.period_from} to ${state.settings.period_to}` : 'All Dates');
 
-    return { scope, preset, from, to, includeTx, filteredTx, isCombined, includeOpening, periodLabel };
+    return { scope, preset, from, to, includeTx, includeNotes, includeDonors, filteredTx, isCombined, includeOpening, periodLabel };
   }
 
   function applyReportPreset() {
@@ -1164,19 +1247,33 @@
       </table>
     ` : '';
 
+    const donorEntries = ctx.includeDonors ? Object.values(m.byMember).filter((x) => x.given > 0).sort((a, b) => b.given - a.given) : [];
+    const donorsSection = donorEntries.length ? `
+      <table class="rep-table">
+        <thead><tr><th>${esc(t('donorsReportTitle'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
+        <tbody>
+          ${donorEntries.map((d) => `<tr><td>${esc(d.name)}</td><td class="num">${fmt(d.given)}</td></tr>`).join('')}
+          <tr class="rep-total"><td>${esc(t('total'))} (${donorEntries.length})</td><td class="num">${fmt(donorEntries.reduce((s, d) => s + d.given, 0))}</td></tr>
+        </tbody>
+      </table>
+    ` : '';
+
     const itemizedSection = (ctx.includeTx && ctx.filteredTx.length) ? `
       <table class="rep-table">
         <thead><tr><th>${esc(t('date'))}</th><th>${esc(t('itemizedTxTitle'))}</th><th>${esc(t('paidBy'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th></tr></thead>
         <tbody>
-          ${ctx.filteredTx.map((tx) => `
+          ${ctx.filteredTx.map((tx) => {
+            const cleanNote = stripClientTag(tx.notes);
+            const noteHtml = (ctx.includeNotes && cleanNote) ? `<span class="note-sub">${esc(cleanNote)}</span>` : '';
+            return `
             <tr>
-              <td style="white-space:nowrap">${esc(tx.date)}</td>
-              <td>${esc(tx.description || term(tx.category))}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${tx.status === 'Pending' ? ` <small style="color:#b45309">[${esc(t('pending'))}]</small>` : ''}</td>
-              <td>${esc(tx.paidBy || '—')}</td>
-              <td class="num">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
-              <td class="num">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
-            </tr>
-          `).join('')}
+              <td style="white-space:nowrap;vertical-align:top">${esc(tx.date)}</td>
+              <td>${esc(tx.description || term(tx.category))}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${tx.status === 'Pending' ? ` <small style="color:#b45309">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
+              <td style="vertical-align:top">${esc(tx.paidBy || '—')}</td>
+              <td class="num" style="vertical-align:top">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
+              <td class="num" style="vertical-align:top">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
+            </tr>`;
+          }).join('')}
           <tr class="rep-total">
             <td colspan="3">${esc(t('total'))} (${ctx.filteredTx.length})</td>
             <td class="num">${fmt(m.totalIncome)}</td>
@@ -1232,6 +1329,7 @@
         </tbody>
       </table>` : ''}
       ${pendingMembers.length ? `<table class="rep-table"><thead><tr><th>${esc(t('pendingDuesList'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead><tbody>${pendingMembers.map((mb) => `<tr><td>${esc(mb.name)}</td><td class="num">${fmt(mb.pending)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${donorsSection}
       ${itemizedSection}
       <div class="rep-sigs">
         <div class="rep-sig-box"><strong>${esc(s.signatory_1_role || 'Vicar / President')}</strong><span>${esc(s.signatory_1_name || '(Signature & Name)')}</span></div>
@@ -1423,6 +1521,96 @@
     await syncWrite({ action: 'deleteBudget', id }, t('deleted'));
   }
 
+  function openManageCatsModal(defaultType = 'expenseCategory') {
+    requireEditAccess(() => {
+      activeCatListType = defaultType;
+      document.querySelectorAll('[data-cat-tab]').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-cat-tab') === activeCatListType);
+      });
+      $('newCatInput').value = '';
+      renderManageCatsList();
+      $('manageCatsModal').classList.remove('hidden');
+    });
+  }
+
+  function getListArray(listType) {
+    if (listType === 'incomeCategory') return state.lists.incomeCategories;
+    if (listType === 'expenseCategory') return state.lists.expenseCategories;
+    return state.lists.events;
+  }
+
+  function renderManageCatsList() {
+    const arr = getListArray(activeCatListType);
+    $('manageCatsList').innerHTML = arr.map((name) => `
+      <div class="cat-row">
+        <span title="${esc(name)}">${esc(term(name))}${config.lang === 'ml' && TERM_ML[name] ? ` <small class="muted-note">(${esc(name)})</small>` : ''}</span>
+        <div class="cat-row-btns">
+          <button type="button" class="btn-secondary btn-sm-pad" data-rename-cat="${esc(name)}" style="padding:5px 9px;font-size:11.5px">${esc(t('edit'))}</button>
+          <button type="button" class="btn-danger btn-sm-pad" data-del-cat="${esc(name)}" style="padding:5px 9px;font-size:11.5px">&times;</button>
+        </div>
+      </div>
+    `).join('');
+
+    $('manageCatsList').querySelectorAll('[data-rename-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => handleRenameListItem(btn.getAttribute('data-rename-cat')));
+    });
+    $('manageCatsList').querySelectorAll('[data-del-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => handleDeleteListItem(btn.getAttribute('data-del-cat')));
+    });
+  }
+
+  async function handleAddListItem() {
+    const val = $('newCatInput').value.trim();
+    if (!val) return;
+    const arr = getListArray(activeCatListType);
+    if (arr.some((x) => x.toLowerCase() === val.toLowerCase())) {
+      showToast('Already exists');
+      return;
+    }
+    arr.push(val);
+    $('newCatInput').value = '';
+    saveState();
+    renderManageCatsList();
+    renderAll();
+    await syncWrite({ action: 'manageList', listType: activeCatListType, op: 'add', newValue: val });
+  }
+
+  async function handleRenameListItem(oldVal) {
+    const newVal = prompt('Rename "' + oldVal + '" to:', oldVal);
+    if (!newVal || !newVal.trim() || newVal.trim() === oldVal) return;
+    const nv = newVal.trim();
+    const arr = getListArray(activeCatListType);
+    const idx = arr.findIndex((x) => x === oldVal);
+    if (idx !== -1) arr[idx] = nv;
+
+    for (const tx of state.transactions) {
+      if (activeCatListType === 'event' && tx.event === oldVal) tx.event = nv;
+      else if (activeCatListType === 'incomeCategory' && tx.type === 'Income' && tx.category === oldVal) tx.category = nv;
+      else if (activeCatListType === 'expenseCategory' && tx.type === 'Expense' && tx.category === oldVal) tx.category = nv;
+    }
+    for (const b of state.budgets) {
+      if (activeCatListType === 'event' && b.event === oldVal) b.event = nv;
+      else if (activeCatListType === 'expenseCategory' && b.category === oldVal) b.category = nv;
+    }
+    saveState();
+    renderManageCatsList();
+    renderAll();
+    await syncWrite({ action: 'manageList', listType: activeCatListType, op: 'rename', oldValue: oldVal, newValue: nv });
+  }
+
+  async function handleDeleteListItem(oldVal) {
+    if (!confirm(`Remove "${oldVal}" from dropdown list? (Existing entries stay safe.)`)) return;
+    const arr = getListArray(activeCatListType);
+    const kept = arr.filter((x) => x !== oldVal);
+    if (activeCatListType === 'incomeCategory') state.lists.incomeCategories = kept;
+    else if (activeCatListType === 'expenseCategory') state.lists.expenseCategories = kept;
+    else state.lists.events = kept;
+    saveState();
+    renderManageCatsList();
+    renderAll();
+    await syncWrite({ action: 'manageList', listType: activeCatListType, op: 'delete', oldValue: oldVal }, t('deleted'));
+  }
+
   async function handleMarkSettled(member) {
     requireEditAccess(async () => {
       const targetIds = state.transactions
@@ -1598,6 +1786,37 @@
     $('quickIncomeBtn').addEventListener('click', () => openTxModal('Income'));
     $('quickExpenseBtn').addEventListener('click', () => openTxModal('Expense'));
     $('addBudgetBtn').addEventListener('click', () => openBudgetModal(null));
+    $('addDonationBtn').addEventListener('click', () => {
+      openTxModal('Income');
+      setTimeout(() => {
+        $('txCategory').value = state.lists.incomeCategories.find((c) => /donat/i.test(c)) || 'Donation';
+        $('txDescription').value = 'Donation';
+        $('txPaidBy').focus();
+      }, 100);
+    });
+
+    $('subTabDues').addEventListener('click', () => {
+      $('subTabDues').classList.add('active'); $('subTabDonors').classList.remove('active');
+      $('duesPane').classList.remove('hidden'); $('donorsPane').classList.add('hidden');
+    });
+    $('subTabDonors').addEventListener('click', () => {
+      $('subTabDonors').classList.add('active'); $('subTabDues').classList.remove('active');
+      $('donorsPane').classList.remove('hidden'); $('duesPane').classList.add('hidden');
+    });
+
+    $('manageCatsBudgetBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
+    $('manageCatsSettingsBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
+    $('budManageCatsBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
+    $('txManageCatsBtn').addEventListener('click', () => openManageCatsModal(currentTxType === 'Income' ? 'incomeCategory' : 'expenseCategory'));
+    document.querySelectorAll('[data-cat-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeCatListType = btn.getAttribute('data-cat-tab');
+        document.querySelectorAll('[data-cat-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderManageCatsList();
+      });
+    });
+    $('addCatBtn').addEventListener('click', handleAddListItem);
+    $('newCatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); handleAddListItem(); } });
 
     document.querySelectorAll('.type-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1684,6 +1903,8 @@
     $('repScope').addEventListener('change', renderReport);
     $('repPreset').addEventListener('change', applyReportPreset);
     $('repIncludeTx').addEventListener('change', renderReport);
+    $('repIncludeNotes').addEventListener('change', renderReport);
+    $('repIncludeDonors').addEventListener('change', renderReport);
     ['repFrom', 'repTo'].forEach((id) => {
       $(id).addEventListener('change', () => { $('repPreset').value = 'custom'; renderReport(); });
     });
