@@ -166,8 +166,9 @@
     <section id="tab-transactions" class="tab-panel no-print">
       <div class="card filter-card">
         <div class="filter-row">
-          <input id="searchInput" type="search" class="input" data-i18n-placeholder="searchPlaceholder" placeholder="Search description, person, bill ref..." />
-          <select id="filterEvent" class="input"><option value="">All Events</option></select>
+          <input id="searchInput" type="search" class="input" data-i18n-placeholder="searchPlaceholder" placeholder="Search description, person, bill ref, #tag..." />
+          <select id="filterEvent" class="input"><option value="">All Funds</option></select>
+          <select id="filterTag" class="input"><option value="">All Tags</option></select>
           <select id="filterType" class="input">
             <option value="" data-i18n="allTypes">All Types</option>
             <option value="Income" data-i18n="income">Income</option>
@@ -264,8 +265,16 @@
       <div class="card report-filter-card no-print">
         <div class="report-filter-grid">
           <label class="field">
-            <span data-i18n="reportScope">Report Scope (Full / Single Event)</span>
+            <span data-i18n="reportScope">Fund / Program</span>
             <select id="repScope" class="input"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="reportCategory">Category</span>
+            <select id="repCategory" class="input"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="reportTag">Tag / Sub-Event</span>
+            <select id="repTag" class="input"></select>
           </label>
           <label class="field">
             <span data-i18n="datePreset">Date Range</span>
@@ -399,6 +408,13 @@
         <label class="field">
           <span data-i18n="description">Description / Item</span>
           <input id="txDescription" type="text" class="input" data-i18n-placeholder="descPlaceholder" placeholder="e.g., Paper cups, Candles, Cake, Donation..." required />
+        </label>
+
+        <label class="field">
+          <span class="label-row"><span data-i18n="tagsLabel">Tags / Event Labels (comma separated)</span><button type="button" class="inline-link-btn" id="txManageTagsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
+          <input id="txTags" list="tagsDatalist" type="text" class="input" data-i18n-placeholder="tagsPlaceholder" placeholder="e.g., New Year Eve, Christmas Games" />
+          <datalist id="tagsDatalist"></datalist>
+          <div id="quickTagChips" class="chip-row mt-xs"></div>
         </label>
 
         <div class="form-grid-2">
@@ -619,6 +635,7 @@
           <button type="button" class="sub-btn active" data-cat-tab="expenseCategory" data-i18n="catTabExpense">Expense</button>
           <button type="button" class="sub-btn" data-cat-tab="incomeCategory" data-i18n="catTabIncome">Income</button>
           <button type="button" class="sub-btn" data-cat-tab="event" data-i18n="catTabFunds">Funds</button>
+          <button type="button" class="sub-btn" data-cat-tab="tag" data-i18n="catTabTags">Tags</button>
         </div>
         <div class="inline-form" style="margin-top:0">
           <input id="newCatInput" type="text" class="input" data-i18n-placeholder="newCatPlaceholder" placeholder="New category or fund name..." />

@@ -61,7 +61,8 @@
         incomeCategories: DEFAULT_INC_CATS.slice(),
         expenseCategories: DEFAULT_EXP_CATS.slice(),
         paymentModes: DEFAULT_PAY_MODES.slice(),
-        members: []
+        members: [],
+        tags: []
       },
       transactions: [],
       budgets: [],
@@ -98,7 +99,14 @@
       catTabExpense: 'Expense',
       catTabIncome: 'Income',
       catTabFunds: 'Funds',
-      newCatPlaceholder: 'New category or fund name...',
+      catTabTags: 'Tags',
+      tagsLabel: 'Tags / Event Labels (comma separated)',
+      tagsPlaceholder: 'e.g., New Year Eve, Christmas Games',
+      allTags: 'All Tags',
+      allCategories: 'All Categories',
+      reportCategory: 'Category',
+      reportTag: 'Tag / Sub-Event',
+      newCatPlaceholder: 'New category, fund, or tag name...',
       add: 'Add',
       edit: 'Edit',
       editAddShort: '+ Edit / Add',
@@ -292,7 +300,14 @@
       catTabExpense: 'ചെലവ്',
       catTabIncome: 'വരവ്',
       catTabFunds: 'ഫണ്ടുകൾ',
-      newCatPlaceholder: 'പുതിയ കാറ്റഗറി അല്ലെങ്കിൽ ഫണ്ട് പേര്...',
+      catTabTags: 'ടാഗുകൾ',
+      tagsLabel: 'ടാഗുകൾ / ഇവന്റ് ലേബലുകൾ (കോമ ഇട്ട് എഴുതാം)',
+      tagsPlaceholder: 'ഉദാ: New Year Eve, Christmas Games',
+      allTags: 'എല്ലാ ടാഗുകളും',
+      allCategories: 'എല്ലാ കാറ്റഗറികളും',
+      reportCategory: 'കാറ്റഗറി',
+      reportTag: 'ടാഗ് / സബ്-ഇവന്റ്',
+      newCatPlaceholder: 'പുതിയ കാറ്റഗറി, ഫണ്ട്, അല്ലെങ്കിൽ ടാഗ് പേര്...',
       add: 'ചേർക്കുക',
       edit: 'മാറ്റുക',
       editAddShort: '+ മാറ്റുക / ചേർക്കുക',
@@ -589,6 +604,41 @@
     return String(notes || '').replace(/\s*\[cid:[^\]]+\]/g, '').trim();
   }
 
+  function splitTags(raw) {
+    const out = [];
+    const seen = new Set();
+    for (const part of String(raw || '').split(',')) {
+      const clean = part.trim().replace(/^#+/, '');
+      if (clean && !seen.has(clean.toLowerCase())) {
+        seen.add(clean.toLowerCase());
+        out.push(clean);
+      }
+    }
+    return out;
+  }
+
+  function allKnownTags() {
+    const out = [];
+    const seen = new Set();
+    const add = (tName) => {
+      const c = String(tName || '').trim().replace(/^#+/, '');
+      if (c && !seen.has(c.toLowerCase())) { seen.add(c.toLowerCase()); out.push(c); }
+    };
+    (state.lists.tags || []).forEach(add);
+    state.transactions.forEach((tx) => splitTags(tx.tags).forEach(add));
+    return out.sort((a, b) => a.localeCompare(b));
+  }
+
+  function allKnownCategories() {
+    const out = [];
+    const seen = new Set();
+    [...state.lists.incomeCategories, ...state.lists.expenseCategories].forEach((c) => {
+      const s = String(c || '').trim();
+      if (s && !seen.has(s.toLowerCase())) { seen.add(s.toLowerCase()); out.push(s); }
+    });
+    return out;
+  }
+
   // -------------------------------------------------------------------------
   // Financial Calculations
   // -------------------------------------------------------------------------
@@ -708,7 +758,8 @@
         incomeCategories: data.lists.incomeCategories?.length ? data.lists.incomeCategories : DEFAULT_INC_CATS.slice(),
         expenseCategories: data.lists.expenseCategories?.length ? data.lists.expenseCategories : DEFAULT_EXP_CATS.slice(),
         paymentModes: data.lists.paymentModes?.length ? data.lists.paymentModes : DEFAULT_PAY_MODES.slice(),
-        members: Array.isArray(data.lists.members) ? data.lists.members : []
+        members: Array.isArray(data.lists.members) ? data.lists.members : [],
+        tags: Array.isArray(data.lists.tags) ? data.lists.tags : []
       };
     }
     if (Array.isArray(data.transactions)) state.transactions = data.transactions;
@@ -842,6 +893,30 @@
       if (curScope && state.lists.events.includes(curScope)) rScope.value = curScope;
     }
 
+    const tags = allKnownTags();
+    const fTag = $('filterTag');
+    if (fTag) {
+      const curTag = fTag.value;
+      fTag.innerHTML = `<option value="">${esc(t('allTags'))}</option>` + tags.map((tg) => `<option value="${esc(tg)}">#${esc(tg)}</option>`).join('');
+      if (curTag && tags.includes(curTag)) fTag.value = curTag;
+    }
+    if ($('tagsDatalist')) {
+      $('tagsDatalist').innerHTML = tags.map((tg) => `<option value="${esc(tg)}">`).join('');
+    }
+    const rTag = $('repTag');
+    if (rTag) {
+      const curRTag = rTag.value;
+      rTag.innerHTML = `<option value="">${esc(t('allTags'))}</option>` + tags.map((tg) => `<option value="${esc(tg)}">#${esc(tg)}</option>`).join('');
+      if (curRTag && tags.includes(curRTag)) rTag.value = curRTag;
+    }
+    const rCat = $('repCategory');
+    if (rCat) {
+      const curRCat = rCat.value;
+      const cats = allKnownCategories();
+      rCat.innerHTML = `<option value="">${esc(t('allCategories'))}</option>` + cats.map((c) => `<option value="${esc(c)}">${esc(term(c))}</option>`).join('');
+      if (curRCat && cats.includes(curRCat)) rCat.value = curRCat;
+    }
+
     $('eventsDatalist').innerHTML = state.lists.events.map((e) => `<option value="${esc(e)}">`).join('');
     $('expCatsDatalist').innerHTML = state.lists.expenseCategories.map((c) => `<option value="${esc(c)}">`).join('');
     $('membersDatalist').innerHTML = state.lists.members.map((m) => `<option value="${esc(m)}">`).join('');
@@ -856,6 +931,27 @@
     $('quickCatChips').querySelectorAll('.q-chip').forEach((chip) => {
       chip.addEventListener('click', () => { $('txCategory').value = chip.getAttribute('data-cat'); });
     });
+    renderQuickTagChips();
+  }
+
+  function renderQuickTagChips() {
+    const wrap = $('quickTagChips');
+    if (!wrap) return;
+    const tags = allKnownTags();
+    if (!tags.length) { wrap.innerHTML = ''; return; }
+    wrap.innerHTML = tags.slice(0, 10).map((tg) =>
+      `<button type="button" class="q-chip" data-pick-tag="${esc(tg)}">#${esc(tg)}</button>`
+    ).join('');
+    wrap.querySelectorAll('[data-pick-tag]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const chosen = chip.getAttribute('data-pick-tag');
+        const current = splitTags($('txTags').value);
+        const idx = current.findIndex((x) => x.toLowerCase() === chosen.toLowerCase());
+        if (idx === -1) current.push(chosen);
+        else current.splice(idx, 1);
+        $('txTags').value = current.join(', ');
+      });
+    });
   }
 
   function renderTxItemHtml(tx) {
@@ -864,6 +960,7 @@
     const pendingTag = (!isInc && tx.status === 'Pending') ? `<span class="tag pending">${esc(t('pending'))}</span>` : '';
     const billTag = tx.billPhotoUrl ? `<a class="tag bill" href="${esc(tx.billPhotoUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📎 ${esc(t('viewBill'))}</a>` : '';
     const refTag = tx.billRef ? `<span class="tag">#${esc(tx.billRef)}</span>` : '';
+    const txTagPills = splitTags(tx.tags).map((tg) => `<span class="tag tag-event" data-filter-tag="${esc(tg)}">#${esc(tg)}</span>`).join('');
     return `
       <div class="tx-item" data-tx-id="${esc(tx.id)}">
         <div class="tx-badge ${esc(tx.type)}">${isInc ? '+' : '−'}</div>
@@ -874,7 +971,7 @@
             <span>• ${esc(term(tx.category))}</span>
             ${tx.paidBy ? `<span>• ${esc(tx.paidBy)}</span>` : ''}
             <span class="tag">${esc(term(tx.paymentMode))}</span>
-            ${pendingTag}${refTag}${billTag}
+            ${pendingTag}${refTag}${txTagPills}${billTag}
           </div>
         </div>
         <div class="tx-right">
@@ -973,13 +1070,15 @@
 
   function renderLedger() {
     const q = $('searchInput').value.trim().toLowerCase();
-    const fEv = $('filterEvent').value, fType = $('filterType').value, fStatus = $('filterStatus').value, fMode = $('filterMode').value;
+    const fEv = $('filterEvent').value, fTag = ($('filterTag') && $('filterTag').value) || '';
+    const fType = $('filterType').value, fStatus = $('filterStatus').value, fMode = $('filterMode').value;
     const list = state.transactions.filter((tx) => {
       if (fEv && tx.event !== fEv) return false;
+      if (fTag && !splitTags(tx.tags).some((tg) => tg.toLowerCase() === fTag.toLowerCase())) return false;
       if (fType && tx.type !== fType) return false;
       if (fStatus && tx.status !== fStatus) return false;
       if (fMode && tx.paymentMode !== fMode) return false;
-      if (q && !`${tx.description} ${tx.category} ${tx.event} ${tx.paidBy} ${tx.billRef} ${tx.notes}`.toLowerCase().includes(q)) return false;
+      if (q && !`${tx.description} ${tx.category} ${tx.event} ${tx.paidBy} ${tx.billRef} ${tx.notes} ${tx.tags || ''}`.toLowerCase().includes(q)) return false;
       return true;
     }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
@@ -995,6 +1094,15 @@
   }
 
   function bindTxClicks(container) {
+    container.querySelectorAll('[data-filter-tag]').forEach((pill) => {
+      pill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const tg = pill.getAttribute('data-filter-tag');
+        if ($('filterTag')) $('filterTag').value = tg;
+        switchTab('transactions');
+        renderLedger();
+      });
+    });
     container.querySelectorAll('.tx-item').forEach((el) => {
       el.addEventListener('click', () => {
         const tx = state.transactions.find((x) => x.id === el.getAttribute('data-tx-id'));
@@ -1166,6 +1274,8 @@
 
   function getReportContext() {
     const scope = ($('repScope') && $('repScope').value) || '';
+    const category = ($('repCategory') && $('repCategory').value) || '';
+    const tag = ($('repTag') && $('repTag').value) || '';
     const preset = ($('repPreset') && $('repPreset').value) || 'all';
     const from = ($('repFrom') && $('repFrom').value) || '';
     const to = ($('repTo') && $('repTo').value) || '';
@@ -1175,18 +1285,20 @@
 
     const filteredTx = state.transactions.filter((tx) => {
       if (scope && tx.event !== scope) return false;
+      if (category && tx.category !== category) return false;
+      if (tag && !splitTags(tx.tags).some((tg) => tg.toLowerCase() === tag.toLowerCase())) return false;
       if (from && tx.date && tx.date < from) return false;
       if (to && tx.date && tx.date > to) return false;
       return true;
     }).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
-    const isCombined = !scope && !from && !to;
-    const includeOpening = !scope && (preset === 'all' || preset === 'settings');
+    const isCombined = !scope && !category && !tag && !from && !to;
+    const includeOpening = !scope && !category && !tag && (preset === 'all' || preset === 'settings');
     const periodLabel = (from || to)
       ? `${from || 'Start'} to ${to || 'Present'}`
       : (preset === 'settings' ? `${state.settings.period_from} to ${state.settings.period_to}` : 'All Dates');
 
-    return { scope, preset, from, to, includeTx, includeNotes, includeDonors, filteredTx, isCombined, includeOpening, periodLabel };
+    return { scope, category, tag, preset, from, to, includeTx, includeNotes, includeDonors, filteredTx, isCombined, includeOpening, periodLabel };
   }
 
   function applyReportPreset() {
@@ -1218,15 +1330,19 @@
     if ($('repMatchCount')) $('repMatchCount').textContent = `${ctx.filteredTx.length} ${t('entries')}`;
 
     const churchTitle = s.church_name || 'Church Accounts';
-    const subTitle = ctx.scope
-      ? `${s.movement_name || ''} — ${term(ctx.scope)} (${s.report_title || 'Income & Expense Statement'})`
+    const scopeParts = [];
+    if (ctx.scope) scopeParts.push(term(ctx.scope));
+    if (ctx.category) scopeParts.push(`${t('category')}: ${term(ctx.category)}`);
+    if (ctx.tag) scopeParts.push(`Tag: #${ctx.tag}`);
+    const subTitle = scopeParts.length
+      ? `${s.movement_name || ''} — ${scopeParts.join(' • ')}`
       : `${s.movement_name || ''} — ${s.report_title || 'Income & Expense Statement'}`;
     const incCats = Object.entries(m.incByCat).sort((a, b) => b[1] - a[1]);
     const expCats = Object.entries(m.expByCat).sort((a, b) => b[1] - a[1]);
     const totalReceipts = m.openingTotal + m.totalIncome;
     const totalPaymentsWithClosing = m.totalExpense + m.netBalance;
     const pendingMembers = Object.values(m.byMember).filter((x) => x.pending > 0);
-    const scopedBudgets = ctx.scope ? state.budgets.filter((b) => b.event === ctx.scope) : state.budgets;
+    const scopedBudgets = ctx.tag ? [] : state.budgets.filter((b) => (!ctx.scope || b.event === ctx.scope) && (!ctx.category || b.category === ctx.category));
 
     const openingRows = ctx.includeOpening ? `
       <tr><td>${esc(t('openingBal'))} — ${esc(t('modeCash'))}</td><td class="num">${fmt(m.openCash)}</td></tr>
@@ -1264,11 +1380,12 @@
         <tbody>
           ${ctx.filteredTx.map((tx) => {
             const cleanNote = stripClientTag(tx.notes);
+            const txTags = splitTags(tx.tags).map((tg) => `#${tg}`).join(' ');
             const noteHtml = (ctx.includeNotes && cleanNote) ? `<span class="note-sub">${esc(cleanNote)}</span>` : '';
             return `
             <tr>
               <td style="white-space:nowrap;vertical-align:top">${esc(tx.date)}</td>
-              <td>${esc(tx.description || term(tx.category))}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${tx.status === 'Pending' ? ` <small style="color:#b45309">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
+              <td>${esc(tx.description || term(tx.category))}${txTags ? ` <small style="color:#6d28d9">${esc(txTags)}</small>` : ''}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${tx.status === 'Pending' ? ` <small style="color:#b45309">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
               <td style="vertical-align:top">${esc(tx.paidBy || '—')}</td>
               <td class="num" style="vertical-align:top">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
               <td class="num" style="vertical-align:top">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
@@ -1309,7 +1426,7 @@
           </tbody>
         </table>
       </div>
-      ${!ctx.scope ? `
+      ${!ctx.scope && !ctx.category && !ctx.tag ? `
       <table class="rep-table">
         <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th><th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
         <tbody>
@@ -1357,6 +1474,7 @@
         $('txEvent').value = existingTx.event || 'General Fund';
         $('txCategory').value = existingTx.category || '';
         $('txDescription').value = existingTx.description || '';
+        $('txTags').value = existingTx.tags || '';
         $('txPaidBy').value = existingTx.paidBy || '';
         $('txMode').value = existingTx.paymentMode || 'Cash';
         $('txStatus').value = existingTx.status || 'Settled';
@@ -1373,6 +1491,7 @@
         $('txEvent').value = state.lists.events[0] || 'General Fund';
         $('txCategory').value = '';
         $('txDescription').value = '';
+        $('txTags').value = '';
         $('txPaidBy').value = '';
         $('txMode').value = state.lists.paymentModes[0] || 'Cash';
         $('txStatus').value = 'Settled';
@@ -1419,6 +1538,7 @@
         event: $('txEvent').value.trim() || 'General Fund',
         category: $('txCategory').value.trim() || (currentTxType === 'Income' ? 'Other Income' : 'Other Expense'),
         description: $('txDescription').value.trim(),
+        tags: splitTags($('txTags').value).join(', '),
         paidBy: $('txPaidBy').value.trim(),
         paymentMode: $('txMode').value || 'Cash',
         income: currentTxType === 'Income' ? amount : 0,
@@ -1439,6 +1559,8 @@
       if (tx.type === 'Income') ensureListItem(state.lists.incomeCategories, tx.category);
       else ensureListItem(state.lists.expenseCategories, tx.category);
       if (tx.paidBy) ensureListItem(state.lists.members, tx.paidBy);
+      if (!Array.isArray(state.lists.tags)) state.lists.tags = [];
+      splitTags(tx.tags).forEach((tg) => ensureListItem(state.lists.tags, tg));
       saveState();
       $('txModal').classList.add('hidden');
       renderAll();
@@ -1536,6 +1658,10 @@
   function getListArray(listType) {
     if (listType === 'incomeCategory') return state.lists.incomeCategories;
     if (listType === 'expenseCategory') return state.lists.expenseCategories;
+    if (listType === 'tag') {
+      if (!Array.isArray(state.lists.tags)) state.lists.tags = [];
+      return state.lists.tags;
+    }
     return state.lists.events;
   }
 
@@ -1587,6 +1713,12 @@
       if (activeCatListType === 'event' && tx.event === oldVal) tx.event = nv;
       else if (activeCatListType === 'incomeCategory' && tx.type === 'Income' && tx.category === oldVal) tx.category = nv;
       else if (activeCatListType === 'expenseCategory' && tx.type === 'Expense' && tx.category === oldVal) tx.category = nv;
+      else if (activeCatListType === 'tag') {
+        const list = splitTags(tx.tags);
+        if (list.some((x) => x.toLowerCase() === oldVal.toLowerCase())) {
+          tx.tags = list.map((x) => x.toLowerCase() === oldVal.toLowerCase() ? nv : x).join(', ');
+        }
+      }
     }
     for (const b of state.budgets) {
       if (activeCatListType === 'event' && b.event === oldVal) b.event = nv;
@@ -1604,6 +1736,7 @@
     const kept = arr.filter((x) => x !== oldVal);
     if (activeCatListType === 'incomeCategory') state.lists.incomeCategories = kept;
     else if (activeCatListType === 'expenseCategory') state.lists.expenseCategories = kept;
+    else if (activeCatListType === 'tag') state.lists.tags = kept;
     else state.lists.events = kept;
     saveState();
     renderManageCatsList();
@@ -1717,7 +1850,11 @@
     const m = computeMetrics(ctx.filteredTx, ctx.includeOpening);
     const s = state.settings, isMl = config.lang === 'ml';
     const title = s.church_name ? `${s.church_name} — ${s.movement_name}` : (s.movement_name || 'Church Accounts');
-    const scopeLine = ctx.scope ? `\n🎯 *${term(ctx.scope)}*` : '';
+    const filterParts = [];
+    if (ctx.scope) filterParts.push(term(ctx.scope));
+    if (ctx.category) filterParts.push(term(ctx.category));
+    if (ctx.tag) filterParts.push(`#${ctx.tag}`);
+    const scopeLine = filterParts.length ? `\n🎯 *${filterParts.join(' • ')}*` : '';
     const lines = [
       `*${title}*${scopeLine}`,
       `📊 *${isMl ? 'വരവ്-ചെലവ് സംഗ്രഹം' : 'Accounts Summary'}* (${ctx.periodLabel})`,
@@ -1728,9 +1865,9 @@
       `• *${isMl ? 'നീക്കിയിരിപ്പ്' : 'Net Balance'}: ${fmt(m.netBalance)}*`,
       ctx.includeOpening ? `• ${isMl ? 'കയ്യിലുള്ള ആകെ തുക' : 'Funds in Hand'}: ${fmt(m.fundsInHand)}` : null,
       m.pendingExpense > 0 ? `• ${isMl ? 'തിരികെ കൊടുക്കാനുള്ളത്' : 'Pending Reimburse'}: ${fmt(m.pendingExpense)}` : null,
-      !ctx.scope ? `` : null,
-      !ctx.scope ? `*${isMl ? 'ഫണ്ട് / പ്രോഗ്രാം അനുസരിച്ച്' : 'Fund / Program-wise'}:*` : null,
-      ...(!ctx.scope ? Object.values(m.byEvent).map((e) => `▸ ${term(e.event)}: +${fmt(e.income)} | −${fmt(e.expense)} (${fmt(e.income - e.expense)})`) : []),
+      !filterParts.length ? `` : null,
+      !filterParts.length ? `*${isMl ? 'ഫണ്ട് / പ്രോഗ്രാം അനുസരിച്ച്' : 'Fund / Program-wise'}:*` : null,
+      ...(!filterParts.length ? Object.values(m.byEvent).map((e) => `▸ ${term(e.event)}: +${fmt(e.income)} | −${fmt(e.expense)} (${fmt(e.income - e.expense)})`) : []),
       `──────────────`
     ].filter((x) => x !== null);
     navigator.clipboard.writeText(lines.join('\n')).then(() => showToast(t('copiedWa'))).catch(() => showToast('Copy failed'));
@@ -1738,13 +1875,15 @@
 
   function exportCsv() {
     const ctx = getReportContext();
-    const headers = ['ID', 'Date', 'Type', 'Fund / Program', 'Category', 'Description', 'Paid By / From', 'Payment Mode', 'Income', 'Expense', 'Bill Ref', 'Bill Photo URL', 'Status', 'Notes'];
+    const headers = ['ID', 'Date', 'Type', 'Fund / Program', 'Category', 'Description', 'Paid By / From', 'Payment Mode', 'Income', 'Expense', 'Bill Ref', 'Bill Photo URL', 'Status', 'Notes', 'Tags'];
     const c = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = ctx.filteredTx.map((tx) => [
       tx.id, tx.date, tx.type, tx.event, tx.category, tx.description, tx.paidBy, tx.paymentMode,
-      tx.income || 0, tx.expense || 0, tx.billRef, tx.billPhotoUrl, tx.status, stripClientTag(tx.notes)
+      tx.income || 0, tx.expense || 0, tx.billRef, tx.billPhotoUrl, tx.status, stripClientTag(tx.notes), tx.tags || ''
     ].map(c).join(','));
-    const slug = ctx.scope ? '_' + ctx.scope.replace(/[^a-zA-Z0-9]+/g, '_') : '';
+    const tagPart = ctx.tag ? '_tag_' + ctx.tag.replace(/[^a-zA-Z0-9]+/g, '_') : '';
+    const catPart = ctx.category ? '_' + ctx.category.replace(/[^a-zA-Z0-9]+/g, '_') : '';
+    const slug = (ctx.scope ? '_' + ctx.scope.replace(/[^a-zA-Z0-9]+/g, '_') : '') + catPart + tagPart;
     downloadBlob('\uFEFF' + [headers.map(c).join(','), ...rows].join('\r\n'), `Church_Accounts${slug}_${todayIso()}.csv`, 'text/csv;charset=utf-8;');
   }
 
@@ -1808,6 +1947,7 @@
     $('manageCatsSettingsBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
     $('budManageCatsBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
     $('txManageCatsBtn').addEventListener('click', () => openManageCatsModal(currentTxType === 'Income' ? 'incomeCategory' : 'expenseCategory'));
+    $('txManageTagsBtn').addEventListener('click', () => openManageCatsModal('tag'));
     document.querySelectorAll('[data-cat-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeCatListType = btn.getAttribute('data-cat-tab');
@@ -1895,12 +2035,14 @@
       await syncFromSheet(false);
     });
 
-    ['searchInput', 'filterEvent', 'filterType', 'filterStatus', 'filterMode'].forEach((id) => {
+    ['searchInput', 'filterEvent', 'filterTag', 'filterType', 'filterStatus', 'filterMode'].forEach((id) => {
       $(id).addEventListener('input', renderLedger);
       $(id).addEventListener('change', renderLedger);
     });
 
     $('repScope').addEventListener('change', renderReport);
+    $('repCategory').addEventListener('change', renderReport);
+    $('repTag').addEventListener('change', renderReport);
     $('repPreset').addEventListener('change', applyReportPreset);
     $('repIncludeTx').addEventListener('change', renderReport);
     $('repIncludeNotes').addEventListener('change', renderReport);

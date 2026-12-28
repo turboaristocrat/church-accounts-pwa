@@ -284,18 +284,57 @@ function addListItem_(listType, value) {
   else if (listType === 'incomeCategory') addToColumnList_('F', 3, 14, value);
   else if (listType === 'expenseCategory') addToColumnList_('G', 3, 17, value);
   else if (listType === 'member') addToColumnList_('J', 3, 32, value);
+  else if (listType === 'tag') { ensureTagsHeaders_(); addToColumnList_('M', 3, 32, value); }
+}
+
+function ensureTagsHeaders_() {
+  var txSh = getSheet_(SHEET_NAMES.TRANSACTIONS);
+  if (!String(txSh.getRange(2, 16).getValue() || '').trim()) {
+    txSh.getRange(2, 16).setValue('Tags');
+  }
+  var setSh = getSheet_(SHEET_NAMES.SETTINGS);
+  if (!String(setSh.getRange(2, 13).getValue() || '').trim()) {
+    setSh.getRange(2, 13).setValue('Tags (Events / Sub-labels)');
+  }
+}
+
+function splitTags_(raw) {
+  var s = String(raw || '').trim();
+  if (!s) return [];
+  var parts = s.split(',');
+  var out = [];
+  var seen = {};
+  for (var i = 0; i < parts.length; i++) {
+    var t = parts[i].trim().replace(/^#+/, '');
+    if (t && !seen[t.toLowerCase()]) {
+      seen[t.toLowerCase()] = true;
+      out.push(t);
+    }
+  }
+  return out;
+}
+
+function syncTagsToSettings_(raw) {
+  var arr = splitTags_(raw);
+  if (!arr.length) return;
+  ensureTagsHeaders_();
+  for (var i = 0; i < arr.length; i++) {
+    addToColumnList_('M', 3, 32, arr[i]);
+  }
 }
 
 function getListSpec_(listType) {
   if (listType === 'event' || listType === 'fund') return { col: 'E', start: 3, end: 12, txCol: 4, budCol: 2 };
   if (listType === 'incomeCategory') return { col: 'F', start: 3, end: 14, txCol: 5, budCol: 0 };
   if (listType === 'expenseCategory') return { col: 'G', start: 3, end: 17, txCol: 5, budCol: 3 };
+  if (listType === 'tag') return { col: 'M', start: 3, end: 32, txCol: 16, budCol: 0 };
   return null;
 }
 
 function manageList_(listType, op, oldValue, newValue) {
   var spec = getListSpec_(listType);
   if (!spec) throw new Error('Invalid list type: ' + listType);
+  if (listType === 'tag') ensureTagsHeaders_();
   var sh = getSheet_(SHEET_NAMES.SETTINGS);
   var oldV = String(oldValue || '').trim();
   var newV = String(newValue || '').trim();
@@ -328,6 +367,15 @@ function manageList_(listType, op, oldValue, newValue) {
       var changedTx = false;
       for (var t = 0; t < txVals.length; t++) {
         var cur = String(txVals[t][0] || '').trim();
+        if (listType === 'tag') {
+          var tlist = splitTags_(cur);
+          var hit = false;
+          for (var k = 0; k < tlist.length; k++) {
+            if (tlist[k].toLowerCase() === oldV.toLowerCase()) { tlist[k] = newV; hit = true; }
+          }
+          if (hit) { txVals[t][0] = tlist.join(', '); changedTx = true; }
+          continue;
+        }
         var tType = String(txTypeVals[t][0] || '').trim();
         var typeMatch = (listType === 'event' || listType === 'fund') ||
           (listType === 'incomeCategory' && tType === 'Income') ||
@@ -404,13 +452,14 @@ function buildPayload_(pin) {
     incomeCategories: readColumnList_('F', 3, 14, DEFAULT_INC_CATS),
     expenseCategories: readColumnList_('G', 3, 17, DEFAULT_EXP_CATS),
     paymentModes: readColumnList_('H', 3, 6, DEFAULT_PAY_MODES),
-    members: readColumnList_('J', 3, 32, [])
+    members: readColumnList_('J', 3, 32, []),
+    tags: readColumnList_('M', 3, 32, [])
   };
 
-  // Transactions
+  // Transactions (16 columns: A..P where P = Tags)
   var txSh = getSheet_(SHEET_NAMES.TRANSACTIONS);
   var lastTxRow = Math.max(txSh.getLastRow(), 2);
-  var txRows = lastTxRow >= 3 ? txSh.getRange(3, 1, lastTxRow - 2, 15).getValues() : [];
+  var txRows = lastTxRow >= 3 ? txSh.getRange(3, 1, lastTxRow - 2, 16).getValues() : [];
   var transactions = [];
   for (var i = 0; i < txRows.length; i++) {
     var r = txRows[i];
@@ -437,7 +486,8 @@ function buildPayload_(pin) {
       billPhotoUrl: String(r[11] || '').trim(),
       status: String(r[12] || '').trim() || 'Settled',
       notes: String(r[13] || '').trim(),
-      updatedAt: r[14] instanceof Date ? r[14].toISOString() : String(r[14] || '')
+      updatedAt: r[14] instanceof Date ? r[14].toISOString() : String(r[14] || ''),
+      tags: splitTags_(r[15]).join(', ')
     });
   }
 
@@ -551,6 +601,7 @@ function addTransaction_(tx) {
     if (notes.indexOf(tag) === -1) notes = notes ? (notes + ' ' + tag) : tag;
   }
 
+  var tagsStr = splitTags_(tx.tags).join(', ');
   var record = [
     id,
     formatDateIso_(tx.date) || formatDateIso_(new Date()),
@@ -565,14 +616,17 @@ function addTransaction_(tx) {
     String(tx.billPhotoUrl || '').trim(),
     String(tx.status || 'Settled').trim(),
     notes,
-    new Date()
+    new Date(),
+    tagsStr
   ];
-  txSh.getRange(row, 1, 1, 15).setValues([record]);
+  ensureTagsHeaders_();
+  txSh.getRange(row, 1, 1, 16).setValues([record]);
 
   addToColumnList_('E', 3, 12, record[3]);
   if (type === 'Income') addToColumnList_('F', 3, 14, record[4]);
   else addToColumnList_('G', 3, 17, record[4]);
   if (record[6]) addToColumnList_('J', 3, 32, record[6]);
+  syncTagsToSettings_(tagsStr);
 
   return { id: id, rowIndex: row };
 }
@@ -584,6 +638,7 @@ function updateTransaction_(tx) {
 
   var type = tx.type === 'Income' ? 'Income' : 'Expense';
   var amount = num_(tx.amount !== undefined ? tx.amount : (type === 'Income' ? tx.income : tx.expense));
+  var tagsStr = splitTags_(tx.tags).join(', ');
   var record = [
     String(tx.id).trim(),
     formatDateIso_(tx.date),
@@ -599,14 +654,17 @@ function updateTransaction_(tx) {
     String(tx.billPhotoUrl || '').trim(),
     String(tx.status || 'Settled').trim(),
     String(tx.notes || '').trim(),
-    new Date()
+    new Date(),
+    tagsStr
   ];
-  txSh.getRange(row, 1, 1, 15).setValues([record]);
+  ensureTagsHeaders_();
+  txSh.getRange(row, 1, 1, 16).setValues([record]);
 
   addToColumnList_('E', 3, 12, record[3]);
   if (type === 'Income') addToColumnList_('F', 3, 14, record[4]);
   else addToColumnList_('G', 3, 17, record[4]);
   if (record[6]) addToColumnList_('J', 3, 32, record[6]);
+  syncTagsToSettings_(tagsStr);
 
   return { id: record[0], rowIndex: row };
 }
@@ -615,7 +673,7 @@ function deleteTransaction_(id) {
   var txSh = getSheet_(SHEET_NAMES.TRANSACTIONS);
   var row = findTxRowById_(txSh, id);
   if (row === -1) throw new Error('Transaction not found: ' + id);
-  txSh.getRange(row, 1, 1, 15).clearContent();
+  txSh.getRange(row, 1, 1, 16).clearContent();
 }
 
 function markSettled_(member, ids) {

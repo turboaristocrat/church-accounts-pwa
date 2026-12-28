@@ -421,6 +421,8 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
 .tag.pending { background: var(--pend-bg); border-color: var(--pend-border); color: var(--pend); }
 .tag.bill { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; text-decoration: none; }
+.tag.tag-event { background: #f5f3ff; border-color: #ddd6fe; color: #6d28d9; cursor: pointer; }
+.tag.tag-event:hover { background: #ede9fe; }
 .tx-right { text-align: right; flex-shrink: 0; }
 .tx-amt { font-size: 14.5px; font-weight: 800; }
 .tx-amt.Income { color: var(--inc); }
@@ -447,7 +449,7 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
 .filter-row input[type="search"] { grid-column: 1 / -1; }
 @media (min-width: 780px) {
-  .filter-row { grid-template-columns: 2fr repeat(4, 1fr); }
+  .filter-row { grid-template-columns: 1.8fr repeat(5, 1fr); }
   .filter-row input[type="search"] { grid-column: auto; }
 }
 .filter-summary {
@@ -696,7 +698,7 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-@media (min-width: 780px) { .report-filter-grid { grid-template-columns: 1.5fr 1fr 1fr 1fr; } }
+@media (min-width: 780px) { .report-filter-grid { grid-template-columns: repeat(3, 1fr); } }
 .report-toggle-row {
   display: flex;
   flex-wrap: wrap;
