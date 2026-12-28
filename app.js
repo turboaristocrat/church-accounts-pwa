@@ -244,6 +244,7 @@
       emptyTxSub: 'Tap "+ Add Income" or "− Add Expense" to enter your first entry or bill.',
       emptyChart: 'Add transactions to see charts here.',
       emptySettle: 'No member expenses recorded yet.',
+      emptyFunds: 'No active funds yet. Add an income, expense, or budget to see summaries here.',
       net: 'Net',
       bal: 'Balance',
       estBudget: 'Budget',
@@ -458,6 +459,7 @@
       emptyTxSub: 'ആദ്യത്തെ എൻട്രിയോ ബില്ലോ ചേർക്കാൻ "+ വരവ് ചേർക്കുക" അല്ലെങ്കിൽ "− ചെലവ് ചേർക്കുക" അമർത്തുക.',
       emptyChart: 'ചാർട്ട് കാണാൻ കുറച്ച് എൻട്രികൾ ചേർക്കുക.',
       emptySettle: 'ഇതുവരെ അംഗങ്ങളുടെ ചെലവുകൾ ചേർത്തിട്ടില്ല.',
+      emptyFunds: 'ഇതുവരെ വരവോ ചെലവോ ബജറ്റോ ഉള്ള ഫണ്ടുകളില്ല.',
       net: 'ബാക്കി',
       bal: 'നീക്കിയിരിപ്പ്',
       estBudget: 'ബജറ്റ്',
@@ -1037,32 +1039,55 @@
     $('kpiPending').textContent = fmt(m.pendingExpense);
     $('kpiFundsSub').textContent = `${t('fundsInHandPrefix')}: ${fmt(m.fundsInHand)}`;
 
-    const evList = Object.values(m.byEvent);
-    $('eventCardsGrid').innerHTML = evList.map((e) => {
-      const net = e.income - e.expense;
-      const pct = e.income > 0 ? Math.min(100, Math.round((e.expense / e.income) * 100)) : (e.expense > 0 ? 100 : 0);
-      return `
-        <div class="event-card" data-filter-event="${esc(e.event)}">
-          <div class="event-card-head">
-            <span class="event-name">${esc(term(e.event))}</span>
-            ${e.pendingExp > 0 ? `<span class="tag pending">${esc(t('pending'))}: ${fmt(e.pendingExp)}</span>` : `<span class="event-pill">${pct}%</span>`}
-          </div>
-          <div class="event-stats">
-            <div><small>${esc(t('income'))}</small><span class="inc">${fmt(e.income)}</span></div>
-            <div><small>${esc(t('expense'))}</small><span class="exp">${fmt(e.expense)}</span></div>
-            <div><small>${esc(t('net'))}</small><span class="bal">${fmt(net)}</span></div>
-          </div>
-          <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
+    // Compute planned budget per Fund / Program
+    const budgetByEvent = {};
+    for (const b of state.budgets) {
+      const ev = b.event || 'General Fund';
+      budgetByEvent[ev] = (budgetByEvent[ev] || 0) + num(b.estimated);
+    }
+
+    // Show ONLY funds that have Income, Expense, or a planned Budget
+    const allEvEntries = Object.values(m.byEvent);
+    const activeEvList = allEvEntries.filter((e) => e.income > 0 || e.expense > 0 || (budgetByEvent[e.event] || 0) > 0);
+    const txEvList = allEvEntries.filter((e) => e.income > 0 || e.expense > 0);
+
+    if (!activeEvList.length) {
+      $('eventCardsGrid').innerHTML = `
+        <div class="empty-state" style="grid-column:1 / -1">
+          <p>${esc(t('emptyFunds'))}</p>
         </div>
       `;
-    }).join('');
-    $('eventCardsGrid').querySelectorAll('.event-card').forEach((card) => {
-      card.addEventListener('click', () => {
-        $('filterEvent').value = card.getAttribute('data-filter-event');
-        switchTab('transactions');
-        renderLedger();
+    } else {
+      $('eventCardsGrid').innerHTML = activeEvList.map((e) => {
+        const net = e.income - e.expense;
+        const bud = budgetByEvent[e.event] || 0;
+        const base = bud > 0 ? bud : e.income;
+        const pct = base > 0 ? Math.min(100, Math.round((e.expense / base) * 100)) : (e.expense > 0 ? 100 : 0);
+        const fillCls = bud > 0 && e.expense > bud ? 'over' : (bud > 0 && pct >= 80 ? 'warn' : 'ok');
+        return `
+          <div class="event-card" data-filter-event="${esc(e.event)}">
+            <div class="event-card-head">
+              <span class="event-name">${esc(term(e.event))}</span>
+              ${e.pendingExp > 0 ? `<span class="tag pending">${esc(t('pending'))}: ${fmt(e.pendingExp)}</span>` : `<span class="event-pill">${pct}%</span>`}
+            </div>
+            <div class="event-stats">
+              <div><small>${esc(t('income'))}</small><span class="inc">${fmt(e.income)}</span></div>
+              <div><small>${esc(t('expense'))}</small><span class="exp">${fmt(e.expense)}</span></div>
+              <div><small>${esc(t('net'))}</small><span class="bal">${fmt(net)}</span></div>
+            </div>
+            ${bud > 0 ? `<div class="muted-note" style="margin-top:8px;font-size:11px;font-weight:600">🎯 ${esc(t('estBudget'))}: ${fmt(bud)} • ${pct}% ${esc(t('usedLabel'))}</div>` : ''}
+            <div class="progress-bar"><div class="progress-fill ${fillCls}" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join('');
+      $('eventCardsGrid').querySelectorAll('.event-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          $('filterEvent').value = card.getAttribute('data-filter-event');
+          switchTab('transactions');
+          renderLedger();
+        });
       });
-    });
+    }
 
     $('modeGrid').innerHTML = Object.values(m.byMode).map((md) => `
       <div class="mode-card">
@@ -1072,20 +1097,20 @@
       </div>
     `).join('');
 
-    const maxEv = Math.max(1, ...evList.map((e) => Math.max(e.income, e.expense)));
-    $('eventChartWrap').innerHTML = (m.totalIncome === 0 && m.totalExpense === 0)
+    const maxEv = Math.max(1, ...txEvList.map((e) => Math.max(e.income, e.expense)));
+    $('eventChartWrap').innerHTML = !txEvList.length
       ? `<div class="muted-note" style="text-align:center">${esc(t('emptyChart'))}</div>`
-      : evList.map((e) => `
+      : txEvList.map((e) => `
           <div style="margin-bottom:12px">
-            <div style="font-size:12px;font-weight:700;margin-bottom:4px;color:#0f172a">${esc(term(e.event))}</div>
+            <div style="font-size:12px;font-weight:700;margin-bottom:4px;color:var(--text)">${esc(term(e.event))}</div>
             <div class="bar-row" style="margin-bottom:4px">
-              <span style="color:#047857;font-weight:600">${esc(t('income'))}</span>
-              <div class="bar-track"><div class="bar-fill" style="width:${(e.income / maxEv) * 100}%;background:#10b981"></div></div>
+              <span style="color:var(--inc);font-weight:600">${esc(t('income'))}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${(e.income / maxEv) * 100}%;background:#16a34a"></div></div>
               <span style="text-align:right;font-variant-numeric:tabular-nums">${fmt(e.income)}</span>
             </div>
             <div class="bar-row" style="margin-bottom:0">
-              <span style="color:#be123c;font-weight:600">${esc(t('expense'))}</span>
-              <div class="bar-track"><div class="bar-fill" style="width:${(e.expense / maxEv) * 100}%;background:#e11d48"></div></div>
+              <span style="color:var(--exp);font-weight:600">${esc(t('expense'))}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${(e.expense / maxEv) * 100}%;background:#dc2626"></div></div>
               <span style="text-align:right;font-variant-numeric:tabular-nums">${fmt(e.expense)}</span>
             </div>
           </div>
@@ -1513,11 +1538,11 @@
             </tbody>
           </table>
         </div>
-        ${!ctx.scope && !ctx.category && !ctx.tag ? `
+        ${!ctx.scope && !ctx.category && !ctx.tag && Object.values(m.byEvent).some((e) => e.income > 0 || e.expense > 0) ? `
         <table class="rep-table">
           <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th><th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
           <tbody>
-            ${Object.values(m.byEvent).map((e) => `<tr><td><strong>${esc(term(e.event))}</strong></td><td class="num" style="color:var(--inc)">${fmt(e.income)}</td><td class="num" style="color:var(--exp)">${fmt(e.expense)}</td><td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income - e.expense)}</strong></td></tr>`).join('')}
+            ${Object.values(m.byEvent).filter((e) => e.income > 0 || e.expense > 0).map((e) => `<tr><td><strong>${esc(term(e.event))}</strong></td><td class="num" style="color:var(--inc)">${fmt(e.income)}</td><td class="num" style="color:var(--exp)">${fmt(e.expense)}</td><td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income - e.expense)}</strong></td></tr>`).join('')}
             <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td><td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
           </tbody>
         </table>` : ''}
@@ -1989,7 +2014,7 @@
       m.pendingExpense > 0 ? `• ${isMl ? 'തിരികെ കൊടുക്കാനുള്ളത്' : 'Pending Reimburse'}: ${fmt(m.pendingExpense)}` : null,
       !filterParts.length ? `` : null,
       !filterParts.length ? `*${isMl ? 'ഫണ്ട് / പ്രോഗ്രാം അനുസരിച്ച്' : 'Fund / Program-wise'}:*` : null,
-      ...(!filterParts.length ? Object.values(m.byEvent).map((e) => `▸ ${term(e.event)}: +${fmt(e.income)} | −${fmt(e.expense)} (${fmt(e.income - e.expense)})`) : []),
+      ...(!filterParts.length ? Object.values(m.byEvent).filter((e) => e.income > 0 || e.expense > 0).map((e) => `▸ ${term(e.event)}: +${fmt(e.income)} | −${fmt(e.expense)} (${fmt(e.income - e.expense)})`) : []),
       `──────────────`
     ].filter((x) => x !== null);
     navigator.clipboard.writeText(lines.join('\n')).then(() => showToast(t('copiedWa'))).catch(() => showToast('Copy failed'));
