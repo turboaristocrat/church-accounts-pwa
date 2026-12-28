@@ -1630,8 +1630,11 @@
       <div class="rep-accent-bar"></div>
       <div class="rep-inner">
         <div class="rep-head">
-          <h2 class="rep-church">${esc(churchTitle)}</h2>
-          ${orgTitle ? `<div class="rep-org-badge">${esc(orgTitle)}</div>` : ''}
+          ${orgTitle
+            ? `<h2 class="rep-church">${esc(orgTitle)}</h2>
+               <div class="rep-org-badge">${esc(churchTitle)}</div>`
+            : `<h2 class="rep-church">${esc(churchTitle)}</h2>`
+          }
           <div class="rep-title-line">${esc(reportSubLine)}</div>
           <div class="rep-meta-pills">
             <span class="rep-pill">📅 ${esc(ctx.periodLabel)}</span>
