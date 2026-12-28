@@ -465,10 +465,64 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
 
 /* Budgets */
-.budget-kpi-grid { margin-bottom: 10px; }
+.budget-kpi-grid { margin-bottom: 12px; }
+.budget-quick-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
 .budget-group { margin-top: 14px; }
-.budget-row { cursor: pointer; transition: background 0.12s; }
-.budget-row:hover { background: var(--surface-soft); }
+.bud-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.bud-group-head h3 { margin: 0; font-size: 14.5px; font-weight: 800; color: var(--navy); }
+.bud-group-totals { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+.bud-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 680px) { .bud-cards-grid { grid-template-columns: repeat(2, 1fr); } }
+.bud-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bud-card.over { border-color: var(--exp-border); background: #fff7f8; }
+.bud-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.bud-card-title { font-size: 14px; font-weight: 700; color: var(--navy-dark); }
+.bud-card-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.bud-pct-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.bud-pct-pill.ok { background: var(--inc-bg); color: var(--inc); }
+.bud-pct-pill.warn { background: var(--pend-bg); color: var(--pend); }
+.bud-pct-pill.over { background: var(--exp-bg); color: var(--exp); }
+.bud-nums-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 12px; }
+.bud-nums-row small { display: block; font-size: 10px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; }
+.bud-nums-row strong { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.bud-card-actions { display: flex; gap: 6px; margin-top: 2px; }
+.bud-card-actions button { flex: 1; padding: 7px 10px; font-size: 12px; }
 .progress-fill.over { background: var(--exp); }
 .progress-fill.warn { background: var(--pend); }
 .progress-fill.ok { background: var(--inc); }

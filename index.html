@@ -193,10 +193,10 @@
     <!-- TAB 3: BUDGETING (Dedicated Section) -->
     <section id="tab-events" class="tab-panel no-print">
       <div class="section-head" style="margin-top:0;gap:8px;flex-wrap:wrap">
-        <h2 data-i18n="budgetPlanner">Budgeting & Variance Planner</h2>
+        <h2 data-i18n="budgetPlanner">Budget Planner</h2>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button id="manageCatsBudgetBtn" class="btn-secondary btn-sm-pad" type="button" data-i18n="manageCats">Manage Categories</button>
-          <button id="addBudgetBtn" class="btn-primary btn-sm-pad" type="button" data-i18n="addBudgetItem">+ Add Budget Item</button>
+          <button id="addBudgetBtn" class="btn-primary btn-sm-pad" type="button" data-i18n="addBudgetItem">+ New Budget</button>
         </div>
       </div>
       <div class="kpi-grid budget-kpi-grid">
@@ -211,17 +211,20 @@
           <small class="kpi-sub" id="budKpiPct">0% used</small>
         </div>
         <div class="kpi-card balance">
-          <span class="kpi-label" data-i18n="kpiRemainingBudget">Remaining / Over</span>
+          <span class="kpi-label" data-i18n="kpiRemainingBudget">Left to Spend</span>
           <strong class="kpi-value" id="budKpiRemaining">₹0.00</strong>
           <small class="kpi-sub" id="budKpiStatus">—</small>
         </div>
         <div class="kpi-card income">
           <span class="kpi-label" data-i18n="kpiBudgetProgress">Overall Usage</span>
           <div class="progress-bar" style="height:10px;margin-top:8px"><div id="budOverallBar" class="progress-fill" style="width:0%"></div></div>
-          <small class="kpi-sub" data-i18n="autoMatchedNote">Auto-matched by Fund + Category</small>
+          <small class="kpi-sub" data-i18n="autoMatchedNote">Auto-counts matching expenses</small>
         </div>
       </div>
-      <p class="muted-note mt-xs" data-i18n="budgetHint">Add planned budgets for any Fund, Program, or Event. Actual expenses pull automatically from your Ledger.</p>
+      <div class="budget-quick-strip">
+        <span class="muted-note" style="font-weight:700" data-i18n="quickAddBudgetLbl">Quick add:</span>
+        <div id="budgetQuickChips" class="chip-row"></div>
+      </div>
       <div id="budgetGroups"></div>
     </section>
 
@@ -592,31 +595,28 @@
       <form id="budgetForm" class="modal-body">
         <input type="hidden" id="budId" />
         <label class="field">
-          <span data-i18n="event">Fund / Program</span>
-          <input id="budEvent" list="eventsDatalist" class="input" required />
+          <span class="label-row"><span data-i18n="budStep1">1. Which Fund / Program?</span><button type="button" class="inline-link-btn" id="budManageFundsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
+          <select id="budEvent" class="input" required></select>
         </label>
         <label class="field">
-          <span class="label-row"><span data-i18n="category">Expense Category</span><button type="button" class="inline-link-btn" id="budManageCatsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
-          <input id="budCategory" list="expCatsDatalist" class="input" required />
-          <datalist id="expCatsDatalist"></datalist>
+          <span class="label-row"><span data-i18n="budStep2">2. Which Expense Category?</span><button type="button" class="inline-link-btn" id="budManageCatsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
+          <select id="budCategory" class="input" required></select>
         </label>
         <label class="field">
-          <span data-i18n="planItem">Item / Plan Description</span>
-          <input id="budDesc" type="text" class="input" data-i18n-placeholder="budDescPlaceholder" placeholder="e.g., Annual program expenses, Sound system..." />
+          <span data-i18n="budStep3">3. How much do you plan to spend? (₹)</span>
+          <input id="budEstimated" type="number" step="0.01" min="0" inputmode="decimal" class="input input-lg" placeholder="e.g., 5000" required />
         </label>
         <label class="field">
-          <span data-i18n="estBudget">Estimated Budget (₹)</span>
-          <input id="budEstimated" type="number" step="0.01" min="0" inputmode="decimal" class="input input-lg" placeholder="0.00" required />
+          <span data-i18n="budStep4">4. Short description (Optional)</span>
+          <input id="budDesc" type="text" class="input" data-i18n-placeholder="budDescPlaceholder" placeholder="e.g., Snacks for 50 people, Mic rent..." />
         </label>
-        <label class="field">
-          <span data-i18n="notes">Notes (Optional)</span>
-          <input id="budNotes" type="text" class="input" />
-        </label>
+        <input id="budNotes" type="hidden" />
+        <p class="muted-note" data-i18n="budModalHelp">Expenses you add with this same Fund & Category are counted automatically against this budget.</p>
         <div class="modal-footer">
           <button id="deleteBudBtn" type="button" class="btn-danger hidden" data-i18n="delete">Delete</button>
           <div class="spacer"></div>
           <button type="button" class="btn-secondary" data-close="budgetModal" data-i18n="cancel">Cancel</button>
-          <button id="saveBudBtn" type="submit" class="btn-primary" data-i18n="save">Save</button>
+          <button id="saveBudBtn" type="submit" class="btn-primary" data-i18n="saveBudget">Save Budget</button>
         </div>
       </form>
     </div>

@@ -143,21 +143,31 @@
       expense: 'Expense',
       settled: 'Settled',
       pending: 'Pending',
-      budgetPlanner: 'Budgeting & Variance Planner',
-      addBudgetItem: '+ Add Budget Item',
-      addBudgetItemTitle: 'Add Budget Item',
-      editBudgetItemTitle: 'Edit Budget Item',
+      budgetPlanner: 'Budget Planner',
+      addBudgetItem: '+ New Budget',
+      addBudgetItemTitle: 'New Budget',
+      editBudgetItemTitle: 'Edit Budget',
       kpiPlannedBudget: 'Planned Budget',
       kpiActualSpent: 'Actual Spent',
-      kpiRemainingBudget: 'Remaining / Over',
+      kpiRemainingBudget: 'Left to Spend',
       kpiBudgetProgress: 'Overall Usage',
-      autoMatchedNote: 'Auto-matched by Fund + Category',
+      autoMatchedNote: 'Auto-counts matching expenses',
+      quickAddBudgetLbl: 'Quick add:',
+      budStep1: '1. Which Fund / Program?',
+      budStep2: '2. Which Expense Category?',
+      budStep3: '3. How much do you plan to spend? (₹)',
+      budStep4: '4. Short description (Optional)',
+      budModalHelp: 'Expenses you add with this same Fund & Category are counted automatically against this budget.',
+      saveBudget: 'Save Budget',
+      leftWord: 'Left',
+      overWord: 'Over!',
+      addExpenseShort: '+ Expense',
       withinBudget: 'Within Budget',
       overBudget: 'Over Budget',
-      noBudgetYet: 'No budget items yet',
-      noBudgetSub: 'Tap "+ Add Budget Item" to plan budgets for any fund, program, or event.',
-      budDescPlaceholder: 'e.g., Annual program expenses, Sound system...',
-      budgetHint: 'Add planned budgets for any Fund, Program, or Event. Actual expenses pull automatically from your Ledger.',
+      noBudgetYet: 'No budgets set yet',
+      noBudgetSub: 'Tap any category chip above or click "+ New Budget" to set a spending limit.',
+      budDescPlaceholder: 'e.g., Snacks for 50 people, Mic rent...',
+      budgetHint: 'Add planned budgets for any Fund, Program, or Event.',
       itemsLabel: 'items',
       usedLabel: 'used',
       totalPendingReimburse: 'Total Pending Reimbursement',
@@ -344,21 +354,31 @@
       expense: 'ചെലവ്',
       settled: 'തീർത്തു',
       pending: 'ബാക്കിയുണ്ട്',
-      budgetPlanner: 'ബജറ്റിംഗ് & വേരിയൻസ് പ്ലാനർ',
-      addBudgetItem: '+ ബജറ്റ് ചേർക്കുക',
-      addBudgetItemTitle: 'പുതിയ ബജറ്റ് ചേർക്കുക',
-      editBudgetItemTitle: 'ബജറ്റ് എഡിറ്റ് ചെയ്യുക',
+      budgetPlanner: 'ബജറ്റ് പ്ലാനർ',
+      addBudgetItem: '+ പുതിയ ബജറ്റ്',
+      addBudgetItemTitle: 'പുതിയ ബജറ്റ്',
+      editBudgetItemTitle: 'ബജറ്റ് മാറ്റുക',
       kpiPlannedBudget: 'ആകെ ബജറ്റ്',
       kpiActualSpent: 'ചെലവഴിച്ചത്',
-      kpiRemainingBudget: 'ബാക്കി / അധികം',
+      kpiRemainingBudget: 'ഇനി ബാക്കിയുള്ളത്',
       kpiBudgetProgress: 'മൊത്തം ഉപയോഗം',
-      autoMatchedNote: 'ഫണ്ട് + കാറ്റഗറി വഴി ഓട്ടോ-മാച്ച്',
+      autoMatchedNote: 'ചെലവുകൾ തനിയെ എണ്ണും',
+      quickAddBudgetLbl: 'വേഗം ചേർക്കാൻ:',
+      budStep1: '1. ഏത് ഫണ്ട് / പ്രോഗ്രാം?',
+      budStep2: '2. ഏത് ചെലവ് കാറ്റഗറി?',
+      budStep3: '3. എത്ര രൂപ ചെലവാക്കാൻ ഉദ്ദേശിക്കുന്നു? (₹)',
+      budStep4: '4. ചെറിയ വിവരണം (ഐച്ഛികം)',
+      budModalHelp: 'ഇതേ ഫണ്ടും കാറ്റഗറിയും വെച്ച് ചേർക്കുന്ന ചെലവുകൾ തനിയെ ഈ ബജറ്റിൽ എണ്ണപ്പെടും.',
+      saveBudget: 'ബജറ്റ് സേവ് ചെയ്യുക',
+      leftWord: 'ബാക്കി',
+      overWord: 'കൂടുതൽ!',
+      addExpenseShort: '+ ചെലവ്',
       withinBudget: 'ബജറ്റിനുള്ളിൽ',
       overBudget: 'ബജറ്റിനേക്കാൾ കൂടുതൽ',
-      noBudgetYet: 'ബജറ്റ് ഇനങ്ങളൊന്നും ചേർത്തിട്ടില്ല',
-      noBudgetSub: 'ഏത് ഫണ്ടിനും പ്രോഗ്രാമിനും ബജറ്റ് പ്ലാൻ ചെയ്യാൻ "+ ബജറ്റ് ചേർക്കുക" അമർത്തുക.',
-      budDescPlaceholder: 'ഉദാ: വാർഷിക പ്രോഗ്രാം ചെലവ്, സൗണ്ട് സിസ്റ്റം...',
-      budgetHint: 'ഏത് ഫണ്ടിനും പ്രോഗ്രാമിനും ബജറ്റ് ചേർക്കാം. ശരിക്കുള്ള ചെലവ് ഓട്ടോമാറ്റിക്കായി അപ്‌ഡേറ്റ് ആകും.',
+      noBudgetYet: 'ഇതുവരെ ബജറ്റ് വെച്ചിട്ടില്ല',
+      noBudgetSub: 'മുകളിലുള്ള ഏതെങ്കിലും കാറ്റഗറി ചിപ്പിലോ "+ പുതിയ ബജറ്റ്" ബട്ടണിലോ അമർത്തി തുടങ്ങാം.',
+      budDescPlaceholder: 'ഉദാ: 50 പേർക്ക് ചായ, മൈക്ക് വാടക...',
+      budgetHint: 'ഏത് ഫണ്ടിനും പ്രോഗ്രാമിനും ബജറ്റ് ചേർക്കാം.',
       itemsLabel: 'ഇനങ്ങൾ',
       usedLabel: 'ഉപയോഗിച്ചു',
       totalPendingReimburse: 'തിരികെ കൊടുക്കാനുള്ള ആകെ തുക',
@@ -918,7 +938,17 @@
     }
 
     $('eventsDatalist').innerHTML = state.lists.events.map((e) => `<option value="${esc(e)}">`).join('');
-    $('expCatsDatalist').innerHTML = state.lists.expenseCategories.map((c) => `<option value="${esc(c)}">`).join('');
+    if ($('expCatsDatalist')) $('expCatsDatalist').innerHTML = state.lists.expenseCategories.map((c) => `<option value="${esc(c)}">`).join('');
+    if ($('budEvent')) {
+      const curBEv = $('budEvent').value;
+      $('budEvent').innerHTML = state.lists.events.map((e) => `<option value="${esc(e)}">${esc(term(e))}</option>`).join('');
+      if (curBEv && state.lists.events.includes(curBEv)) $('budEvent').value = curBEv;
+    }
+    if ($('budCategory')) {
+      const curBCat = $('budCategory').value;
+      $('budCategory').innerHTML = state.lists.expenseCategories.map((c) => `<option value="${esc(c)}">${esc(term(c))}</option>`).join('');
+      if (curBCat && state.lists.expenseCategories.includes(curBCat)) $('budCategory').value = curBCat;
+    }
     $('membersDatalist').innerHTML = state.lists.members.map((m) => `<option value="${esc(m)}">`).join('');
     $('txMode').innerHTML = state.lists.paymentModes.map((m) => `<option value="${esc(m)}">${esc(term(m))}</option>`).join('');
     refreshCategoryOptions();
@@ -1112,6 +1142,17 @@
   }
 
   function renderBudgets() {
+    // Quick Add category chips
+    const qWrap = $('budgetQuickChips');
+    if (qWrap) {
+      qWrap.innerHTML = state.lists.expenseCategories.slice(0, 6).map((cat) =>
+        `<button type="button" class="q-chip" data-quick-bud="${esc(cat)}">+ ${esc(term(cat))}</button>`
+      ).join('');
+      qWrap.querySelectorAll('[data-quick-bud]').forEach((chip) => {
+        chip.addEventListener('click', () => openBudgetModal(null, chip.getAttribute('data-quick-bud')));
+      });
+    }
+
     let totalPlanned = 0, totalActual = 0;
     const enriched = state.budgets.map((b) => {
       const actual = state.transactions
@@ -1141,8 +1182,10 @@
           <div class="empty-icon">🎯</div>
           <strong>${esc(t('noBudgetYet'))}</strong>
           <p>${esc(t('noBudgetSub'))}</p>
+          <button type="button" class="btn-primary mt-xs" id="emptyAddBudgetBtn">${esc(t('addBudgetItem'))}</button>
         </div>
       `;
+      if ($('emptyAddBudgetBtn')) $('emptyAddBudgetBtn').addEventListener('click', () => openBudgetModal(null));
       return;
     }
 
@@ -1155,60 +1198,62 @@
 
     $('budgetGroups').innerHTML = Object.entries(groups).map(([ev, rows]) => {
       let gEst = 0, gAct = 0;
-      const body = rows.map((b) => {
+      const cards = rows.map((b) => {
         gEst += b.est; gAct += b.actual;
         const pct = b.est > 0 ? Math.round((b.actual / b.est) * 100) : 0;
         const cls = pct > 100 ? 'over' : (pct >= 80 ? 'warn' : 'ok');
+        const isOver = b.variance < 0;
         return `
-          <tr class="budget-row" data-bud-id="${esc(b.id)}">
-            <td>
-              <strong>${esc(term(b.category))}</strong>
-              <div class="muted-note">${esc(b.description || b.notes || '')}</div>
-              <div class="progress-bar" style="height:5px;margin-top:5px"><div class="progress-fill ${cls}" style="width:${Math.min(100, pct)}%"></div></div>
-            </td>
-            <td class="num">${fmt(b.est)}</td>
-            <td class="num">${fmt(b.actual)}</td>
-            <td class="num ${b.variance < 0 ? 'var-neg' : 'var-pos'}">${fmt(b.variance)}</td>
-            <td class="num">${b.est > 0 ? pct + '%' : '—'}</td>
-          </tr>
+          <div class="bud-card ${isOver ? 'over' : ''}">
+            <div class="bud-card-top">
+              <div>
+                <div class="bud-card-title">${esc(term(b.category))}</div>
+                ${b.description ? `<div class="bud-card-desc">${esc(b.description)}</div>` : ''}
+              </div>
+              <span class="bud-pct-pill ${cls}">${b.est > 0 ? pct + '%' : '—'}</span>
+            </div>
+            <div class="progress-bar" style="height:7px;margin:0"><div class="progress-fill ${cls}" style="width:${Math.min(100, pct)}%"></div></div>
+            <div class="bud-nums-row">
+              <div><small>${esc(t('estBudget'))}</small><strong>${fmt(b.est)}</strong></div>
+              <div><small>${esc(t('actual'))}</small><strong style="color:var(--exp)">${fmt(b.actual)}</strong></div>
+              <div><small>${esc(isOver ? t('overWord') : t('leftWord'))}</small><strong class="${isOver ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(b.variance))}</strong></div>
+            </div>
+            <div class="bud-card-actions">
+              <button type="button" class="btn-secondary" data-edit-bud="${esc(b.id)}">✏️ ${esc(t('edit'))}</button>
+              <button type="button" class="btn-primary" data-exp-bud-ev="${esc(b.event)}" data-exp-bud-cat="${esc(b.category)}">${esc(t('addExpenseShort'))}</button>
+            </div>
+          </div>
         `;
       }).join('');
       const gVar = gEst - gAct;
       const gPct = gEst > 0 ? Math.round((gAct / gEst) * 100) : 0;
       return `
         <div class="card budget-group">
-          <h3 class="card-title">${esc(term(ev))}</h3>
-          <div class="budget-table-wrap">
-            <table class="budget-table">
-              <thead>
-                <tr>
-                  <th>${esc(t('planItem'))}</th>
-                  <th class="num">${esc(t('estBudget'))}</th>
-                  <th class="num">${esc(t('actual'))}</th>
-                  <th class="num">${esc(t('variance'))}</th>
-                  <th class="num">%</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${body}
-                <tr style="background:#f8fafc;font-weight:800">
-                  <td>${esc(t('total'))}</td>
-                  <td class="num">${fmt(gEst)}</td>
-                  <td class="num">${fmt(gAct)}</td>
-                  <td class="num ${gVar < 0 ? 'var-neg' : 'var-pos'}">${fmt(gVar)}</td>
-                  <td class="num">${gEst > 0 ? gPct + '%' : '—'}</td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="bud-group-head">
+            <h3>${esc(term(ev))}</h3>
+            <span class="bud-group-totals">${fmt(gAct)} / ${fmt(gEst)} (${gPct}%) • <span class="${gVar < 0 ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(gVar))} ${esc(gVar < 0 ? t('overWord') : t('leftWord'))}</span></span>
           </div>
+          <div class="bud-cards-grid">${cards}</div>
         </div>
       `;
     }).join('');
 
-    $('budgetGroups').querySelectorAll('.budget-row').forEach((row) => {
-      row.addEventListener('click', () => {
-        const b = state.budgets.find((x) => x.id === row.getAttribute('data-bud-id'));
+    $('budgetGroups').querySelectorAll('[data-edit-bud]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const b = state.budgets.find((x) => x.id === btn.getAttribute('data-edit-bud'));
         if (b) openBudgetModal(b);
+      });
+    });
+    $('budgetGroups').querySelectorAll('[data-exp-bud-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const ev = btn.getAttribute('data-exp-bud-ev');
+        const cat = btn.getAttribute('data-exp-bud-cat');
+        openTxModal('Expense');
+        setTimeout(() => {
+          $('txEvent').value = ev;
+          $('txCategory').value = cat;
+          $('txAmount').focus();
+        }, 100);
       });
     });
   }
@@ -1583,13 +1628,14 @@
   // -------------------------------------------------------------------------
   // Budget CRUD
   // -------------------------------------------------------------------------
-  function openBudgetModal(existing = null) {
+  function openBudgetModal(existing = null, presetCategory = '') {
     requireEditAccess(() => {
+      populateSelectors();
       if (existing) {
         $('budId').value = existing.id;
         $('budModalTitle').textContent = t('editBudgetItemTitle');
-        $('budEvent').value = existing.event || 'General Fund';
-        $('budCategory').value = existing.category || '';
+        $('budEvent').value = existing.event || state.lists.events[0] || 'General Fund';
+        $('budCategory').value = existing.category || state.lists.expenseCategories[0] || '';
         $('budDesc').value = existing.description || '';
         $('budEstimated').value = num(existing.estimated);
         $('budNotes').value = existing.notes || '';
@@ -1598,7 +1644,7 @@
         $('budId').value = '';
         $('budModalTitle').textContent = t('addBudgetItemTitle');
         $('budEvent').value = state.lists.events[0] || 'General Fund';
-        $('budCategory').value = '';
+        $('budCategory').value = presetCategory || state.lists.expenseCategories[0] || '';
         $('budDesc').value = '';
         $('budEstimated').value = '';
         $('budNotes').value = '';
@@ -1946,6 +1992,7 @@
     $('manageCatsBudgetBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
     $('manageCatsSettingsBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
     $('budManageCatsBtn').addEventListener('click', () => openManageCatsModal('expenseCategory'));
+    $('budManageFundsBtn').addEventListener('click', () => openManageCatsModal('event'));
     $('txManageCatsBtn').addEventListener('click', () => openManageCatsModal(currentTxType === 'Income' ? 'incomeCategory' : 'expenseCategory'));
     $('txManageTagsBtn').addEventListener('click', () => openManageCatsModal('tag'));
     document.querySelectorAll('[data-cat-tab]').forEach((btn) => {
