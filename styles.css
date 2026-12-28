@@ -104,9 +104,10 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
 }
+.brand-row-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex: 1; }
 .brand-icon {
@@ -169,7 +170,7 @@ body { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
     justify-content: flex-end;
     flex-shrink: 0;
   }
-  .hdr-settings-mobile { grid-column: 3; grid-row: 1; }
+  .brand-row-right { grid-column: 3; grid-row: 1; }
 }
 
 .chip-status {

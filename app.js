@@ -805,6 +805,16 @@
     if (!isLiveConfigured()) { updateSyncUI(); return; }
     if (!navigator.onLine) { updateSyncUI(); if (!silent) showToast(t('offline')); return; }
 
+    // Flush pending local changes first so Sheet doesn't overwrite them
+    if (config.outbox.length > 0) {
+      await flushOutbox();
+      if (config.outbox.length > 0) {
+        updateSyncUI();
+        if (!silent) showToast(`${config.outbox.length} local change(s) pending sync — check Code.gs deployment / PIN`, 4200);
+        return;
+      }
+    }
+
     setSyncBadge('syncing', t('syncing'));
     try {
       const json = await apiPost({ action: 'getAll' });
@@ -1887,12 +1897,25 @@
     setSyncBadge('syncing', t('syncing'));
     try {
       const res = await apiPost(payload);
-      if (!res.ok) throw new Error(res.error || 'Sync failed');
+      if (!res.ok) {
+        // Surface real backend errors (e.g., outdated Code.gs deployment or wrong PIN) clearly!
+        const errMsg = String(res.error || 'Sync failed');
+        updateSyncUI();
+        if (/unknown post action/i.test(errMsg)) {
+          showToast('Update Code.gs & deploy New version in Google Sheets!', 5200);
+        } else {
+          showToast('Sync error: ' + errMsg, 4500);
+        }
+        if (res.code === 'PIN_REQUIRED') {
+          state.settings.canEdit = false;
+        }
+        return;
+      }
       if (res.data) applyRemoteData(res.data);
       updateSyncUI();
       renderAll();
       showToast(t('synced'));
-    } catch {
+    } catch (err) {
       queueOutbox(payload);
       showToast(t('queuedOffline'));
     }
