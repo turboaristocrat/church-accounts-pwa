@@ -171,6 +171,10 @@
       saveBudget: 'Save Budget',
       leftWord: 'Left',
       overWord: 'Over!',
+      transferOutLbl: 'Transferred out',
+      transferInLbl: 'Allocated in',
+      internalTransferBadge: 'Internal Transfer',
+      transfersCol: 'Transfers',
       addExpenseShort: '+ Expense',
       withinBudget: 'Within Budget',
       overBudget: 'Over Budget',
@@ -396,6 +400,10 @@
       saveBudget: 'ബജറ്റ് സേവ് ചെയ്യുക',
       leftWord: 'ബാക്കി',
       overWord: 'കൂടുതൽ!',
+      transferOutLbl: 'മാറ്റിയത്',
+      transferInLbl: 'ലഭിച്ചത്',
+      internalTransferBadge: 'ഇന്റേണൽ ട്രാൻസ്ഫർ',
+      transfersCol: 'ട്രാൻസ്ഫർ',
       addExpenseShort: '+ ചെലവ്',
       withinBudget: 'ബജറ്റിനുള്ളിൽ',
       overBudget: 'ബജറ്റിനേക്കാൾ കൂടുതൽ',
@@ -655,6 +663,11 @@
     return String(notes || '').replace(/\s*\[cid:[^\]]+\]/g, '').trim();
   }
 
+  // Textbook Fund Accounting: Internal Fund Allocations are transfers, NOT real church Income/Expense!
+  function isTransferTx(tx) {
+    return String(tx && tx.category || '').trim() === 'Fund Allocation';
+  }
+
   function splitTags(raw) {
     const out = [];
     const seen = new Set();
@@ -701,9 +714,10 @@
     const openingTotal = openCash + openGpay + openBank;
 
     let totalIncome = 0, totalExpense = 0, settledExpense = 0, pendingExpense = 0, incCount = 0, expCount = 0;
+    let totalTransfers = 0;
     const byEvent = {};
     if (!txSource) {
-      for (const ev of state.lists.events) byEvent[ev] = { event: ev, income: 0, expense: 0, settledExp: 0, pendingExp: 0 };
+      for (const ev of state.lists.events) byEvent[ev] = { event: ev, income: 0, expense: 0, settledExp: 0, pendingExp: 0, transferIn: 0, transferOut: 0 };
     }
 
     const byMode = {};
@@ -724,8 +738,19 @@
       const mode = tx.paymentMode || 'Cash';
       const person = String(tx.paidBy || '').trim();
 
-      if (!byEvent[ev]) byEvent[ev] = { event: ev, income: 0, expense: 0, settledExp: 0, pendingExp: 0 };
+      if (!byEvent[ev]) byEvent[ev] = { event: ev, income: 0, expense: 0, settledExp: 0, pendingExp: 0, transferIn: 0, transferOut: 0 };
       if (!byMode[mode]) byMode[mode] = { mode, opening: 0, income: 0, settledExp: 0, pendingExp: 0, fundsInHand: 0 };
+
+      // Internal Fund Allocation: track per-fund ONLY, NEVER inflate church-wide Income/Expense/Cash!
+      if (isTransferTx(tx)) {
+        if (isInc) {
+          byEvent[ev].transferIn += inc;
+          totalTransfers += inc;
+        } else {
+          byEvent[ev].transferOut += exp;
+        }
+        continue;
+      }
 
       if (isInc) {
         totalIncome += inc; incCount++;
@@ -762,7 +787,7 @@
 
     return {
       openCash, openGpay, openBank, openingTotal,
-      totalIncome, totalExpense, settledExpense, pendingExpense,
+      totalIncome, totalExpense, settledExpense, pendingExpense, totalTransfers,
       incCount, expCount, netBalance, fundsInHand, balanced,
       byEvent, byMode, incByCat, expByCat, byMember
     };
@@ -1087,27 +1112,31 @@
   }
 
   function renderTxItemHtml(tx) {
+    const isTr = isTransferTx(tx);
     const isInc = tx.type === 'Income';
     const amount = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
-    const pendingTag = (!isInc && tx.status === 'Pending') ? `<span class="tag pending">${esc(t('pending'))}</span>` : '';
+    const badgeCls = isTr ? 'Transfer' : tx.type;
+    const badgeSym = isTr ? '⇄' : (isInc ? '+' : '−');
+    const pendingTag = (!isTr && !isInc && tx.status === 'Pending') ? `<span class="tag pending">${esc(t('pending'))}</span>` : '';
+    const transferTag = isTr ? `<span class="tag bill">${esc(t('internalTransferBadge'))}</span>` : '';
     const billTag = tx.billPhotoUrl ? `<a class="tag bill" href="${esc(tx.billPhotoUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">📎 ${esc(t('viewBill'))}</a>` : '';
     const refTag = tx.billRef ? `<span class="tag">#${esc(tx.billRef)}</span>` : '';
-    const txTagPills = splitTags(tx.tags).map((tg) => `<span class="tag tag-event" data-filter-tag="${esc(tg)}">#${esc(tg)}</span>`).join('');
+    const txTagPills = splitTags(tx.tags).filter((tg) => !(isTr && tg === 'Internal Transfer')).map((tg) => `<span class="tag tag-event" data-filter-tag="${esc(tg)}">#${esc(tg)}</span>`).join('');
     return `
       <div class="tx-item" data-tx-id="${esc(tx.id)}">
-        <div class="tx-badge ${esc(tx.type)}">${isInc ? '+' : '−'}</div>
+        <div class="tx-badge ${esc(badgeCls)}">${badgeSym}</div>
         <div class="tx-main">
           <div class="tx-desc">${esc(tx.description || term(tx.category))}</div>
           <div class="tx-meta">
             <span>${esc(term(tx.event))}</span>
-            <span>• ${esc(term(tx.category))}</span>
-            ${tx.paidBy ? `<span>• ${esc(tx.paidBy)}</span>` : ''}
+            ${!isTr ? `<span>• ${esc(term(tx.category))}</span>` : ''}
+            ${tx.paidBy && !isTr ? `<span>• ${esc(tx.paidBy)}</span>` : ''}
             <span class="tag">${esc(term(tx.paymentMode))}</span>
-            ${pendingTag}${refTag}${txTagPills}${billTag}
+            ${transferTag}${pendingTag}${refTag}${txTagPills}${billTag}
           </div>
         </div>
         <div class="tx-right">
-          <div class="tx-amt ${esc(tx.type)}">${isInc ? '+' : '−'}${fmt(amount)}</div>
+          <div class="tx-amt ${esc(badgeCls)}">${isInc ? '+' : '−'}${fmt(amount)}</div>
           <div class="tx-date">${esc(tx.date)}</div>
         </div>
       </div>
@@ -1136,7 +1165,7 @@
     const allEvEntries = Object.values(m.byEvent);
     const activeEvList = allEvEntries.filter((e) => {
       const hasOpen = m.openingTotal > 0 && e.event === openFundName;
-      return e.income > 0 || e.expense > 0 || (budgetByEvent[e.event] || 0) > 0 || hasOpen;
+      return e.income > 0 || e.expense > 0 || e.transferIn > 0 || e.transferOut > 0 || (budgetByEvent[e.event] || 0) > 0 || hasOpen;
     });
     const txEvList = allEvEntries.filter((e) => e.income > 0 || e.expense > 0);
 
@@ -1149,11 +1178,14 @@
     } else {
       $('eventCardsGrid').innerHTML = activeEvList.map((e) => {
         const fundOpening = (e.event === openFundName) ? m.openingTotal : 0;
-        const net = fundOpening + e.income - e.expense;
+        const net = fundOpening + e.income + e.transferIn - e.expense - e.transferOut;
         const bud = budgetByEvent[e.event] || 0;
-        const base = bud > 0 ? bud : (fundOpening + e.income);
+        const base = bud > 0 ? bud : (fundOpening + e.income + e.transferIn);
         const pct = base > 0 ? Math.min(100, Math.round((e.expense / base) * 100)) : (e.expense > 0 ? 100 : 0);
         const fillCls = bud > 0 && e.expense > bud ? 'over' : (bud > 0 && pct >= 80 ? 'warn' : 'ok');
+        const trParts = [];
+        if (e.transferIn > 0) trParts.push(`⇄ ${t('transferInLbl')}: +${fmt(e.transferIn)}`);
+        if (e.transferOut > 0) trParts.push(`⇄ ${t('transferOutLbl')}: −${fmt(e.transferOut)}`);
         return `
           <div class="event-card" data-filter-event="${esc(e.event)}">
             <div class="event-card-head">
@@ -1166,7 +1198,8 @@
               <div><small>${esc(t('net'))}</small><span class="bal">${fmt(net)}</span></div>
             </div>
             ${fundOpening > 0 ? `<div class="muted-note" style="margin-top:6px;font-size:11px;font-weight:500">${esc(t('openingPrefix'))}: ${fmt(fundOpening)}</div>` : ''}
-            ${bud > 0 ? `<div class="muted-note" style="margin-top:4px;font-size:11px;font-weight:600">🎯 ${esc(t('estBudget'))}: ${fmt(bud)} • ${pct}% ${esc(t('usedLabel'))}</div>` : ''}
+            ${trParts.length ? `<div class="muted-note" style="margin-top:3px;font-size:11px;font-weight:600;color:var(--bal)">${esc(trParts.join(' • '))}</div>` : ''}
+            ${bud > 0 ? `<div class="muted-note" style="margin-top:3px;font-size:11px;font-weight:600">🎯 ${esc(t('estBudget'))}: ${fmt(bud)} • ${pct}% ${esc(t('usedLabel'))}</div>` : ''}
             <div class="progress-bar"><div class="progress-fill ${fillCls}" style="width:${pct}%"></div></div>
           </div>
         `;
@@ -1244,7 +1277,11 @@
     }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
     let sumI = 0, sumE = 0;
-    for (const tx of list) { if (tx.type === 'Income') sumI += num(tx.income || tx.amount); else sumE += num(tx.expense || tx.amount); }
+    for (const tx of list) {
+      if (isTransferTx(tx)) continue;
+      if (tx.type === 'Income') sumI += num(tx.income || tx.amount);
+      else sumE += num(tx.expense || tx.amount);
+    }
     $('filterCountText').textContent = `${list.length} ${t('entries')}`;
     $('filterTotalsText').textContent = `+${fmt(sumI)}  |  −${fmt(sumE)}`;
 
@@ -1362,7 +1399,10 @@
       const gOpen = (ev === openFundForBud) ? (num(state.settings.opening_cash) + num(state.settings.opening_gpay) + num(state.settings.opening_bank)) : 0;
       const gFunded = gOpen + state.transactions
         .filter((tx) => tx.type === 'Income' && tx.event === ev)
-        .reduce((s, tx) => s + num(tx.income || tx.amount), 0);
+        .reduce((s, tx) => s + num(tx.income || tx.amount), 0)
+        - state.transactions
+        .filter((tx) => isTransferTx(tx) && tx.type === 'Expense' && tx.event === ev)
+        .reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
       return `
         <div class="card budget-group">
           <div class="bud-group-head">
@@ -1563,16 +1603,18 @@
         <thead><tr><th>${esc(t('date'))}</th><th>${esc(t('itemizedTxTitle'))}</th><th>${esc(t('paidBy'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th></tr></thead>
         <tbody>
           ${ctx.filteredTx.map((tx) => {
+            const isTr = isTransferTx(tx);
             const cleanNote = stripClientTag(tx.notes);
-            const txTags = splitTags(tx.tags).map((tg) => `#${tg}`).join(' ');
+            const txTags = splitTags(tx.tags).filter((tg) => !(isTr && tg === 'Internal Transfer')).map((tg) => `#${tg}`).join(' ');
             const noteHtml = (ctx.includeNotes && cleanNote) ? `<span class="note-sub">${esc(cleanNote)}</span>` : '';
+            const trBadge = isTr ? ` <small style="color:var(--bal);font-weight:700">[⇄ Transfer]</small>` : '';
             return `
             <tr>
               <td style="white-space:nowrap;vertical-align:top">${esc(tx.date)}</td>
-              <td>${esc(tx.description || term(tx.category))}${txTags ? ` <small style="color:#6d28d9;font-weight:600">${esc(txTags)}</small>` : ''}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${tx.status === 'Pending' ? ` <small style="color:#b45309;font-weight:700">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
-              <td style="vertical-align:top">${esc(tx.paidBy || '—')}</td>
-              <td class="num" style="vertical-align:top;color:var(--inc)">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
-              <td class="num" style="vertical-align:top;color:var(--exp)">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
+              <td>${esc(tx.description || term(tx.category))}${trBadge}${txTags ? ` <small style="color:#6d28d9;font-weight:600">${esc(txTags)}</small>` : ''}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${!isTr && tx.status === 'Pending' ? ` <small style="color:#b45309;font-weight:700">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
+              <td style="vertical-align:top">${isTr ? '—' : esc(tx.paidBy || '—')}</td>
+              <td class="num" style="vertical-align:top;color:${isTr ? 'var(--bal)' : 'var(--inc)'}">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
+              <td class="num" style="vertical-align:top;color:${isTr ? 'var(--bal)' : 'var(--exp)'}">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
             </tr>`;
           }).join('')}
           <tr class="rep-total">
@@ -1636,12 +1678,15 @@
             </tbody>
           </table>
         </div>
-        ${!ctx.scope && !ctx.category && !ctx.tag && Object.values(m.byEvent).some((e) => e.income > 0 || e.expense > 0) ? `
+        ${!ctx.scope && !ctx.category && !ctx.tag && Object.values(m.byEvent).some((e) => e.income > 0 || e.expense > 0 || e.transferIn > 0 || e.transferOut > 0) ? `
         <div class="rep-table-scroll"><table class="rep-table">
-          <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th><th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
+          <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th>${m.totalTransfers > 0 ? `<th class="num">${esc(t('transfersCol'))}</th>` : ''}<th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
           <tbody>
-            ${Object.values(m.byEvent).filter((e) => e.income > 0 || e.expense > 0).map((e) => `<tr><td><strong>${esc(term(e.event))}</strong></td><td class="num" style="color:var(--inc)">${fmt(e.income)}</td><td class="num" style="color:var(--exp)">${fmt(e.expense)}</td><td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income - e.expense)}</strong></td></tr>`).join('')}
-            <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td><td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
+            ${Object.values(m.byEvent).filter((e) => e.income > 0 || e.expense > 0 || e.transferIn > 0 || e.transferOut > 0).map((e) => {
+              const netTr = e.transferIn - e.transferOut;
+              return `<tr><td><strong>${esc(term(e.event))}</strong></td><td class="num" style="color:var(--inc)">${fmt(e.income)}</td><td class="num" style="color:var(--exp)">${fmt(e.expense)}</td>${m.totalTransfers > 0 ? `<td class="num" style="color:var(--bal)">${netTr === 0 ? '—' : (netTr > 0 ? '+' : '') + fmt(netTr)}</td>` : ''}<td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income + netTr - e.expense)}</strong></td></tr>`;
+            }).join('')}
+            <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td>${m.totalTransfers > 0 ? `<td class="num">${fmt(0)}</td>` : ''}<td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
           </tbody>
         </table></div>` : ''}
         ${budgetSection}
