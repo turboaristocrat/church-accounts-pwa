@@ -561,12 +561,13 @@
       const parsed = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}');
       return {
         scriptUrl: parsed.scriptUrl || '',
+        syncedUrl: parsed.syncedUrl || '',
         pin: parsed.pin || '',
         lang: parsed.lang === 'ml' ? 'ml' : 'en',
         outbox: Array.isArray(parsed.outbox) ? parsed.outbox : []
       };
     } catch {
-      return { scriptUrl: '', pin: '', lang: 'en', outbox: [] };
+      return { scriptUrl: '', syncedUrl: '', pin: '', lang: 'en', outbox: [] };
     }
   }
   function saveConfig() { localStorage.setItem(CONFIG_KEY, JSON.stringify(config)); }
@@ -772,14 +773,28 @@
     else setSyncBadge('live', t('live'));
   }
 
+  async function apiGet(action = 'getAll') {
+    const base = String(config.scriptUrl || '').trim();
+    const sep = base.includes('?') ? '&' : '?';
+    const url = `${base}${sep}action=${encodeURIComponent(action)}&pin=${encodeURIComponent(config.pin || '')}&_ts=${Date.now()}`;
+    const res = await fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' });
+    const text = await res.text();
+    try { return JSON.parse(text); } catch {
+      throw new Error('Invalid response from Google Script (check Web App URL ends with /exec and Who has access is "Anyone").');
+    }
+  }
+
   async function apiPost(payload) {
-    const res = await fetch(config.scriptUrl, {
+    const res = await fetch(String(config.scriptUrl || '').trim(), {
       method: 'POST',
+      redirect: 'follow',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ ...payload, pin: config.pin || '' })
     });
     const text = await res.text();
-    try { return JSON.parse(text); } catch { throw new Error('Invalid response from Google Script.'); }
+    try { return JSON.parse(text); } catch {
+      throw new Error('Invalid response from Google Script (check Web App URL ends with /exec and Who has access is "Anyone").');
+    }
   }
 
   function applyRemoteData(data) {
@@ -817,25 +832,35 @@
 
     setSyncBadge('syncing', t('syncing'));
     try {
-      const json = await apiPost({ action: 'getAll' });
+      // Prefer GET for getAll (rock-solid across all mobile/desktop browsers & GAS 302 redirects)
+      let json;
+      try {
+        json = await apiGet('getAll');
+      } catch (getErr) {
+        json = await apiPost({ action: 'getAll' });
+      }
       if (!json.ok) {
         if (json.code === 'PIN_REQUIRED') {
           $('pinLockScreen').classList.remove('hidden');
           document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
           updateSyncUI();
-          return;
+          return { ok: false, error: json.error || 'PIN required' };
         }
         throw new Error(json.error || 'Sync failed');
       }
       $('pinLockScreen').classList.add('hidden');
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('hidden'));
       applyRemoteData(json.data);
+      config.syncedUrl = String(config.scriptUrl || '').trim();
+      saveConfig();
       updateSyncUI();
       renderAll();
       if (!silent) showToast(t('synced'));
+      return { ok: true };
     } catch (err) {
       updateSyncUI();
-      if (!silent) showToast('Sync error: ' + err.message, 3800);
+      if (!silent) showToast('Sync error: ' + err.message, 4500);
+      return { ok: false, error: err.message };
     }
   }
 
@@ -1946,16 +1971,13 @@
     }
   }
 
-  function openSettingsModal() {
-    $('cfgScriptUrl').value = config.scriptUrl || '';
-    $('cfgPin').value = config.pin || '';
+  function populateSettingsFields() {
+    const s = state.settings;
     $('setNewPin').value = '';
-    $('setRequirePinView').value = state.settings.require_pin_for_view ? 'YES' : 'NO';
-    const dfId = extractDriveFolderId(state.settings.drive_folder_id || '');
+    $('setRequirePinView').value = s.require_pin_for_view ? 'YES' : 'NO';
+    const dfId = extractDriveFolderId(s.drive_folder_id || '');
     $('setDriveFolder').value = dfId ? `https://drive.google.com/drive/folders/${dfId}` : '';
     updateDriveFolderLink(dfId);
-    $('connMsg').textContent = state.syncedAt ? `Last synced: ${new Date(state.syncedAt).toLocaleString()}` : '';
-    const s = state.settings;
     $('setChurchName').value = s.church_name || '';
     $('setMovementName').value = s.movement_name || '';
     $('setPeriodFrom').value = s.period_from || '2026-01-01';
@@ -1970,14 +1992,40 @@
     $('setSig2Name').value = s.signatory_2_name || '';
     $('setSig3Role').value = s.signatory_3_role || 'Treasurer';
     $('setSig3Name').value = s.signatory_3_name || '';
+  }
+
+  function openSettingsModal() {
+    $('cfgScriptUrl').value = config.scriptUrl || '';
+    $('cfgPin').value = config.pin || '';
+    $('connMsg').textContent = state.syncedAt ? `Last synced: ${new Date(state.syncedAt).toLocaleString()}` : '';
+    populateSettingsFields();
     $('settingsModal').classList.remove('hidden');
   }
 
   async function handleSaveSettings(e) {
     e.preventDefault();
-    config.scriptUrl = $('cfgScriptUrl').value.trim();
-    config.pin = $('cfgPin').value.trim();
+    const newUrl = $('cfgScriptUrl').value.trim();
+    const newPin = $('cfgPin').value.trim();
+    const urlChanged = newUrl && newUrl !== String(config.syncedUrl || '').trim();
+
+    config.scriptUrl = newUrl;
+    config.pin = newPin;
     saveConfig();
+
+    // CRITICAL SAFETY: If user pasted a new/unsynced Google Sheet URL (e.g., on a new phone/browser),
+    // ALWAYS PULL from Google Sheet first instead of overwriting it with blank local form values!
+    if (urlChanged && isLiveConfigured()) {
+      $('connMsg').textContent = 'Connecting & loading data from Google Sheet...';
+      const syncRes = await syncFromSheet(false);
+      if (syncRes && syncRes.ok) {
+        populateSettingsFields();
+        $('connMsg').textContent = `Connected & loaded! (${state.transactions.length} transactions). Review details & tap "Save Settings" again if you want to edit them.`;
+        showToast('Loaded data from Google Sheet! ✓', 3600);
+      } else {
+        $('connMsg').textContent = '⚠️ Could not load from Sheet: ' + (syncRes?.error || 'Check Web App URL & "Who has access: Anyone".');
+      }
+      return;
+    }
 
     const updated = {
       church_name: $('setChurchName').value.trim(),
@@ -2171,23 +2219,27 @@
         $('connMsg').textContent = 'Please paste a valid https://script.google.com/.../exec URL.';
         return;
       }
+      if (url !== config.syncedUrl) config.syncedUrl = '';
       config.scriptUrl = url;
       config.pin = $('cfgPin').value.trim();
       saveConfig();
       const draftChurch = $('setChurchName').value.trim();
       const draftMove = $('setMovementName').value.trim();
-      $('connMsg').textContent = 'Connecting...';
-      await syncFromSheet(false);
-      // If Sheet is still blank, preserve user's typed values in the form and remind them to Save Settings
-      if (!state.settings.church_name && draftChurch) $('setChurchName').value = draftChurch;
-      if (state.settings.movement_name === 'Parish / Organization' && draftMove) $('setMovementName').value = draftMove;
-      $('connMsg').textContent = state.syncedAt
-        ? `Connected! Last sync: ${new Date(state.syncedAt).toLocaleString()} — Tap "Save Settings" to write details to Google Sheet.`
-        : 'Check URL & deployment permissions.';
+      $('connMsg').textContent = 'Connecting & loading data...';
+      const syncRes = await syncFromSheet(false);
+      if (syncRes && syncRes.ok) {
+        // ALWAYS refresh Settings inputs with loaded Sheet values!
+        populateSettingsFields();
+        if (!state.settings.church_name && draftChurch) $('setChurchName').value = draftChurch;
+        if (state.settings.movement_name === 'Parish / Organization' && draftMove) $('setMovementName').value = draftMove;
+        $('connMsg').textContent = `Connected! Loaded ${state.transactions.length} transactions & ${state.budgets.length} budgets from Google Sheet.`;
+      } else {
+        $('connMsg').textContent = '⚠️ Failed: ' + (syncRes?.error || 'Check URL ends with /exec and Who has access is "Anyone".');
+      }
     });
 
     $('disconnectBtn').addEventListener('click', () => {
-      config.scriptUrl = ''; config.pin = ''; saveConfig();
+      config.scriptUrl = ''; config.syncedUrl = ''; config.pin = ''; saveConfig();
       $('cfgScriptUrl').value = ''; $('cfgPin').value = '';
       $('connMsg').textContent = 'Switched to Local Mode.';
       updateSyncUI();
