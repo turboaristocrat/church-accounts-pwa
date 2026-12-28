@@ -52,6 +52,7 @@
         opening_gpay: 0,
         opening_bank: 0,
         require_pin_for_view: false,
+        drive_folder_id: '',
         currency_symbol: '₹',
         hasPin: false,
         canEdit: true
@@ -208,6 +209,9 @@
       committeePin: 'Committee PIN (for Editing)',
       setNewPin: 'Set / Change Committee PIN (Saved in Sheet)',
       requirePinView: 'Require PIN to View Accounts?',
+      driveFolderUrl: 'Google Drive Folder Link for Bill Photos',
+      driveFolderPlaceholder: 'https://drive.google.com/drive/folders/... (blank = auto-create)',
+      openFolder: 'Open Folder ↗',
       connectSync: 'Connect & Sync',
       disconnect: 'Local Only',
       orgDetails: 'Church & Report Details',
@@ -419,6 +423,9 @@
       committeePin: 'കമ്മിറ്റി PIN (എഡിറ്റ് ചെയ്യാൻ)',
       setNewPin: 'കമ്മിറ്റി PIN മാറ്റാൻ / സെറ്റ് ചെയ്യാൻ',
       requirePinView: 'കണക്കുകൾ കാണാനും PIN വേണോ?',
+      driveFolderUrl: 'ബിൽ ഫോട്ടോകൾ സേവ് ചെയ്യാനുള്ള Google Drive ഫോൾഡർ ലിങ്ക്',
+      driveFolderPlaceholder: 'https://drive.google.com/drive/folders/... (ഒഴിച്ചിട്ടാൽ തനിയെ ഉണ്ടാക്കും)',
+      openFolder: 'ഫോൾഡർ തുറക്കുക ↗',
       connectSync: 'കണക്ട് & സിങ്ക്',
       disconnect: 'ലോക്കൽ മാത്രം',
       orgDetails: 'പള്ളി & റിപ്പോർട്ട് വിവരങ്ങൾ',
@@ -1823,11 +1830,36 @@
   // -------------------------------------------------------------------------
   // Settings, WhatsApp & Export
   // -------------------------------------------------------------------------
+  function extractDriveFolderId(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    const m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    if (m) return m[1];
+    const q = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (q) return q[1];
+    return s;
+  }
+
+  function updateDriveFolderLink(raw) {
+    const link = $('openDriveFolderLink');
+    if (!link) return;
+    const id = extractDriveFolderId(raw);
+    if (id) {
+      link.href = `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
+      link.classList.remove('hidden');
+    } else {
+      link.classList.add('hidden');
+    }
+  }
+
   function openSettingsModal() {
     $('cfgScriptUrl').value = config.scriptUrl || '';
     $('cfgPin').value = config.pin || '';
     $('setNewPin').value = '';
     $('setRequirePinView').value = state.settings.require_pin_for_view ? 'YES' : 'NO';
+    const dfId = extractDriveFolderId(state.settings.drive_folder_id || '');
+    $('setDriveFolder').value = dfId ? `https://drive.google.com/drive/folders/${dfId}` : '';
+    updateDriveFolderLink(dfId);
     $('connMsg').textContent = state.syncedAt ? `Last synced: ${new Date(state.syncedAt).toLocaleString()}` : '';
     const s = state.settings;
     $('setChurchName').value = s.church_name || '';
@@ -1868,7 +1900,8 @@
       signatory_2_name: $('setSig2Name').value.trim(),
       signatory_3_role: $('setSig3Role').value.trim() || 'Treasurer',
       signatory_3_name: $('setSig3Name').value.trim(),
-      require_pin_for_view: $('setRequirePinView').value === 'YES'
+      require_pin_for_view: $('setRequirePinView').value === 'YES',
+      drive_folder_id: extractDriveFolderId($('setDriveFolder').value)
     };
     const newPinVal = $('setNewPin').value.trim();
     if (newPinVal) updated.new_committee_pin = newPinVal;
@@ -2028,6 +2061,7 @@
     $('budgetForm').addEventListener('submit', handleSaveBudgetItem);
     $('deleteBudBtn').addEventListener('click', handleDeleteBudgetItem);
     $('settingsForm').addEventListener('submit', handleSaveSettings);
+    $('setDriveFolder').addEventListener('input', () => updateDriveFolderLink($('setDriveFolder').value));
 
     $('testSyncBtn').addEventListener('click', async () => {
       const url = $('cfgScriptUrl').value.trim();

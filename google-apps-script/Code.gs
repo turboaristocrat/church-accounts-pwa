@@ -442,6 +442,7 @@ function buildPayload_(pin) {
     opening_gpay: num_(sm.opening_gpay),
     opening_bank: num_(sm.opening_bank),
     require_pin_for_view: String(sm.require_pin_for_view || 'NO').toUpperCase() === 'YES',
+    drive_folder_id: String(sm.drive_folder_id || '').trim(),
     currency_symbol: String(sm.currency_symbol || '₹'),
     hasPin: hasPin,
     canEdit: canEdit
@@ -790,6 +791,7 @@ function saveSettings_(s) {
     opening_gpay: 15,
     opening_bank: 16,
     require_pin_for_view: 18,
+    drive_folder_id: 19,
     currency_symbol: 20
   };
   for (var k in keyRows) {
@@ -797,6 +799,7 @@ function saveSettings_(s) {
       var val = s[k];
       if (k === 'opening_cash' || k === 'opening_gpay' || k === 'opening_bank') val = num_(val);
       else if (k === 'require_pin_for_view') val = (val === true || String(val).toUpperCase() === 'YES') ? 'YES' : 'NO';
+      else if (k === 'drive_folder_id') val = extractDriveFolderId_(val);
       sh.getRange(keyRows[k], 2).setValue(val);
     }
   }
@@ -808,9 +811,19 @@ function saveSettings_(s) {
 // ---------------------------------------------------------------------------
 // Google Drive Bill Photo Upload
 // ---------------------------------------------------------------------------
+function extractDriveFolderId_(raw) {
+  var s = String(raw || '').trim();
+  if (!s) return '';
+  var m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  if (m) return m[1];
+  var q = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (q) return q[1];
+  return s;
+}
+
 function getOrCreateBillsFolder_() {
   var sh = getSheet_(SHEET_NAMES.SETTINGS);
-  var folderId = String(sh.getRange(19, 2).getValue() || '').trim();
+  var folderId = extractDriveFolderId_(sh.getRange(19, 2).getValue());
   if (folderId) {
     try { return DriveApp.getFolderById(folderId); } catch (e) {}
   }
