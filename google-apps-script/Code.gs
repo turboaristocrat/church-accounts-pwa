@@ -155,8 +155,12 @@ function doPost(e) {
     }
 
     if (action === 'saveSettings') {
-      saveSettings_(body.settings || {});
-      return jsonOut({ ok: true, data: buildPayload_(pin) });
+      var sObj = body.settings || {};
+      saveSettings_(sObj);
+      var effPin = (Object.prototype.hasOwnProperty.call(sObj, 'new_committee_pin') && sObj.new_committee_pin !== undefined && String(sObj.new_committee_pin).trim())
+        ? String(sObj.new_committee_pin).trim()
+        : pin;
+      return jsonOut({ ok: true, settingsUpdated: true, data: buildPayload_(effPin) });
     }
 
     if (action === 'addListItem') {

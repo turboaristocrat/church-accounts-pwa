@@ -886,10 +886,18 @@
     document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.getAttribute('data-i18n')); });
     document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.getAttribute('data-i18n-placeholder')); });
     $('langLabel').textContent = t('langBtn');
-    $('hdrTitle').textContent = state.settings.church_name || 'Church Accounts';
-    $('hdrSubtitle').textContent = state.settings.church_name
-      ? `${state.settings.movement_name || ''} • ${t('accountsSub')}`
-      : (state.settings.movement_name || t('accountsSub'));
+    const orgName = String(state.settings.movement_name || '').trim();
+    const churchName = String(state.settings.church_name || '').trim();
+    if (orgName && churchName) {
+      $('hdrTitle').textContent = orgName;
+      $('hdrSubtitle').textContent = churchName;
+    } else if (orgName) {
+      $('hdrTitle').textContent = orgName;
+      $('hdrSubtitle').textContent = t('accountsSub');
+    } else {
+      $('hdrTitle').textContent = churchName || 'Church Accounts';
+      $('hdrSubtitle').textContent = t('accountsSub');
+    }
   }
 
   function renderAll() {
@@ -1381,14 +1389,13 @@
     const s = state.settings;
     if ($('repMatchCount')) $('repMatchCount').textContent = `${ctx.filteredTx.length} ${t('entries')}`;
 
-    const churchTitle = s.church_name || 'Church Accounts';
+    const churchTitle = s.church_name || 'Church / Parish Name';
+    const orgTitle = String(s.movement_name || '').trim();
     const scopeParts = [];
     if (ctx.scope) scopeParts.push(term(ctx.scope));
     if (ctx.category) scopeParts.push(`${t('category')}: ${term(ctx.category)}`);
-    if (ctx.tag) scopeParts.push(`Tag: #${ctx.tag}`);
-    const subTitle = scopeParts.length
-      ? `${s.movement_name || ''} — ${scopeParts.join(' • ')}`
-      : `${s.movement_name || ''} — ${s.report_title || 'Income & Expense Statement'}`;
+    if (ctx.tag) scopeParts.push(`#${ctx.tag}`);
+    const reportSubLine = s.report_title || 'Income & Expense Statement';
     const incCats = Object.entries(m.incByCat).sort((a, b) => b[1] - a[1]);
     const expCats = Object.entries(m.expByCat).sort((a, b) => b[1] - a[1]);
     const totalReceipts = m.openingTotal + m.totalIncome;
@@ -1404,12 +1411,14 @@
 
     const budgetSection = scopedBudgets.length ? `
       <table class="rep-table">
-        <thead><tr><th>${esc(t('eventBudgetTitle'))}</th><th class="num">${esc(t('estBudget'))}</th><th class="num">${esc(t('actual'))}</th><th class="num">${esc(t('variance'))}</th></tr></thead>
+        <thead><tr><th>${esc(t('eventBudgetTitle'))}</th><th class="num">${esc(t('estBudget'))}</th><th class="num">${esc(t('actual'))}</th><th class="num">${esc(t('variance'))}</th><th class="num">%</th></tr></thead>
         <tbody>
           ${scopedBudgets.map((b) => {
             const act = ctx.filteredTx.filter((tx) => tx.type === 'Expense' && tx.event === b.event && tx.category === b.category).reduce((a, tx) => a + num(tx.expense || tx.amount), 0);
             const est = num(b.estimated);
-            return `<tr><td>${esc(term(b.event))} — ${esc(term(b.category))}${b.description ? ` (${esc(b.description)})` : ''}</td><td class="num">${fmt(est)}</td><td class="num">${fmt(act)}</td><td class="num">${fmt(est - act)}</td></tr>`;
+            const pct = est > 0 ? Math.round((act / est) * 100) + '%' : '—';
+            const v = est - act;
+            return `<tr><td><strong>${esc(term(b.category))}</strong> <small style="color:#64748b">(${esc(term(b.event))}${b.description ? ` — ${esc(b.description)}` : ''})</small></td><td class="num">${fmt(est)}</td><td class="num">${fmt(act)}</td><td class="num" style="color:${v < 0 ? 'var(--exp)' : 'var(--inc)'};font-weight:700">${fmt(v)}</td><td class="num">${pct}</td></tr>`;
           }).join('')}
         </tbody>
       </table>
@@ -1418,10 +1427,10 @@
     const donorEntries = ctx.includeDonors ? Object.values(m.byMember).filter((x) => x.given > 0).sort((a, b) => b.given - a.given) : [];
     const donorsSection = donorEntries.length ? `
       <table class="rep-table">
-        <thead><tr><th>${esc(t('donorsReportTitle'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
+        <thead><tr><th class="th-inc">${esc(t('donorsReportTitle'))}</th><th class="num th-inc">${esc(t('amount'))}</th></tr></thead>
         <tbody>
           ${donorEntries.map((d) => `<tr><td>${esc(d.name)}</td><td class="num">${fmt(d.given)}</td></tr>`).join('')}
-          <tr class="rep-total"><td>${esc(t('total'))} (${donorEntries.length})</td><td class="num">${fmt(donorEntries.reduce((s, d) => s + d.given, 0))}</td></tr>
+          <tr class="rep-total"><td>${esc(t('total'))} (${donorEntries.length})</td><td class="num">${fmt(donorEntries.reduce((sum, d) => sum + d.given, 0))}</td></tr>
         </tbody>
       </table>
     ` : '';
@@ -1437,10 +1446,10 @@
             return `
             <tr>
               <td style="white-space:nowrap;vertical-align:top">${esc(tx.date)}</td>
-              <td>${esc(tx.description || term(tx.category))}${txTags ? ` <small style="color:#6d28d9">${esc(txTags)}</small>` : ''}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${tx.status === 'Pending' ? ` <small style="color:#b45309">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
+              <td>${esc(tx.description || term(tx.category))}${txTags ? ` <small style="color:#6d28d9;font-weight:600">${esc(txTags)}</small>` : ''}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${tx.status === 'Pending' ? ` <small style="color:#b45309;font-weight:700">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
               <td style="vertical-align:top">${esc(tx.paidBy || '—')}</td>
-              <td class="num" style="vertical-align:top">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
-              <td class="num" style="vertical-align:top">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
+              <td class="num" style="vertical-align:top;color:var(--inc)">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
+              <td class="num" style="vertical-align:top;color:var(--exp)">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
             </tr>`;
           }).join('')}
           <tr class="rep-total">
@@ -1453,59 +1462,86 @@
     ` : '';
 
     $('printableReport').innerHTML = `
-      <div class="rep-head">
-        <h2>${esc(churchTitle)}</h2>
-        <h3>${esc(subTitle)}</h3>
-        <p>${esc(ctx.periodLabel)}</p>
-      </div>
-      <div class="rep-two-col">
+      <div class="rep-accent-bar"></div>
+      <div class="rep-inner">
+        <div class="rep-head">
+          <h2 class="rep-church">${esc(churchTitle)}</h2>
+          ${orgTitle ? `<div class="rep-org-badge">${esc(orgTitle)}</div>` : ''}
+          <div class="rep-title-line">${esc(reportSubLine)}</div>
+          <div class="rep-meta-pills">
+            <span class="rep-pill">📅 ${esc(ctx.periodLabel)}</span>
+            ${scopeParts.length ? `<span class="rep-pill scope">🎯 ${esc(scopeParts.join(' • '))}</span>` : ''}
+          </div>
+        </div>
+
+        <div class="rep-kpi-strip">
+          <div class="rep-kpi-box">
+            <small>${esc(t('openingBal'))}</small>
+            <strong>${fmt(m.openingTotal)}</strong>
+          </div>
+          <div class="rep-kpi-box inc">
+            <small>${esc(t('kpiTotalIncome'))}</small>
+            <strong>${fmt(m.totalIncome)}</strong>
+          </div>
+          <div class="rep-kpi-box exp">
+            <small>${esc(t('kpiTotalExpense'))}</small>
+            <strong>${fmt(m.totalExpense)}</strong>
+          </div>
+          <div class="rep-kpi-box net">
+            <small>${esc(t('kpiNetBalance'))}</small>
+            <strong>${fmt(m.netBalance)}</strong>
+          </div>
+        </div>
+
+        <div class="rep-two-col">
+          <table class="rep-table">
+            <thead><tr><th class="th-inc">${esc(t('receipts'))}</th><th class="num th-inc">${esc(t('amount'))}</th></tr></thead>
+            <tbody>
+              ${openingRows}
+              <tr class="rep-subhdr"><td colspan="2">${esc(t('incByCat'))}</td></tr>
+              ${incCats.length ? incCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
+              <tr class="rep-total"><td>${esc(t('totReceipts'))}</td><td class="num">${fmt(totalReceipts)}</td></tr>
+            </tbody>
+          </table>
+          <table class="rep-table">
+            <thead><tr><th class="th-exp">${esc(t('payments'))}</th><th class="num th-exp">${esc(t('amount'))}</th></tr></thead>
+            <tbody>
+              <tr class="rep-subhdr"><td colspan="2">${esc(t('expByCat'))}</td></tr>
+              ${expCats.length ? expCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
+              <tr><td><strong>${esc(t('closingNet'))}</strong></td><td class="num"><strong>${fmt(m.netBalance)}</strong></td></tr>
+              <tr class="rep-total"><td>${esc(t('totPayments'))}</td><td class="num">${fmt(totalPaymentsWithClosing)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        ${!ctx.scope && !ctx.category && !ctx.tag ? `
         <table class="rep-table">
-          <thead><tr><th>${esc(t('receipts'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
+          <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th><th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
           <tbody>
-            ${openingRows}
-            <tr class="rep-subhdr"><td colspan="2">${esc(t('incByCat'))}</td></tr>
-            ${incCats.length ? incCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
-            <tr class="rep-total"><td>${esc(t('totReceipts'))}</td><td class="num">${fmt(totalReceipts)}</td></tr>
+            ${Object.values(m.byEvent).map((e) => `<tr><td><strong>${esc(term(e.event))}</strong></td><td class="num" style="color:var(--inc)">${fmt(e.income)}</td><td class="num" style="color:var(--exp)">${fmt(e.expense)}</td><td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income - e.expense)}</strong></td></tr>`).join('')}
+            <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td><td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
           </tbody>
-        </table>
+        </table>` : ''}
+        ${budgetSection}
+        ${ctx.includeOpening ? `
         <table class="rep-table">
-          <thead><tr><th>${esc(t('payments'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
+          <thead><tr><th colspan="2">${esc(t('reconTitle'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
           <tbody>
-            <tr class="rep-subhdr"><td colspan="2">${esc(t('expByCat'))}</td></tr>
-            ${expCats.length ? expCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
-            <tr><td><strong>${esc(t('closingNet'))}</strong></td><td class="num"><strong>${fmt(m.netBalance)}</strong></td></tr>
-            <tr class="rep-total"><td>${esc(t('totPayments'))}</td><td class="num">${fmt(totalPaymentsWithClosing)}</td></tr>
+            ${Object.values(m.byMode).map((md) => `<tr><td colspan="2">${esc(term(md.mode))} (${esc(t('fundsInHandPrefix'))})</td><td class="num">${fmt(md.fundsInHand)}</td></tr>`).join('')}
+            <tr class="rep-subhdr"><td colspan="2">${esc(t('fundsInHandPrefix'))}</td><td class="num">${fmt(m.fundsInHand)}</td></tr>
+            <tr><td colspan="2">${esc(t('lessPending'))}</td><td class="num">−${fmt(m.pendingExpense)}</td></tr>
+            <tr class="rep-total"><td>${esc(t('netAfterReimb'))}</td><td style="text-align:center"><span class="rep-check-pill ${m.balanced ? 'ok' : 'warn'}">${esc(m.balanced ? t('balanced') : t('checkDiff'))}</span></td><td class="num">${fmt(m.fundsInHand - m.pendingExpense)}</td></tr>
           </tbody>
-        </table>
+        </table>` : ''}
+        ${pendingMembers.length ? `<table class="rep-table"><thead><tr><th class="th-pend">${esc(t('pendingDuesList'))}</th><th class="num th-pend">${esc(t('amount'))}</th></tr></thead><tbody>${pendingMembers.map((mb) => `<tr><td>${esc(mb.name)}</td><td class="num">${fmt(mb.pending)}</td></tr>`).join('')}</tbody></table>` : ''}
+        ${donorsSection}
+        ${itemizedSection}
+        <div class="rep-sigs">
+          <div class="rep-sig-box"><strong>${esc(s.signatory_1_role || 'Vicar / President')}</strong><span>${esc(s.signatory_1_name || '(Signature & Name)')}</span></div>
+          <div class="rep-sig-box"><strong>${esc(s.signatory_2_role || 'Secretary')}</strong><span>${esc(s.signatory_2_name || '(Signature & Name)')}</span></div>
+          <div class="rep-sig-box"><strong>${esc(s.signatory_3_role || 'Treasurer')}</strong><span>${esc(s.signatory_3_name || '(Signature & Name)')}</span></div>
+        </div>
+        <div class="rep-foot">${esc(s.church_name || 'Church Accounts Manager')}${orgTitle ? ` • ${esc(orgTitle)}` : ''} • Generated ${todayIso()}</div>
       </div>
-      ${!ctx.scope && !ctx.category && !ctx.tag ? `
-      <table class="rep-table">
-        <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th><th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
-        <tbody>
-          ${Object.values(m.byEvent).map((e) => `<tr><td>${esc(term(e.event))}</td><td class="num">${fmt(e.income)}</td><td class="num">${fmt(e.expense)}</td><td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income - e.expense)}</strong></td></tr>`).join('')}
-          <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td><td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
-        </tbody>
-      </table>` : ''}
-      ${budgetSection}
-      ${ctx.includeOpening ? `
-      <table class="rep-table">
-        <thead><tr><th colspan="2">${esc(t('reconTitle'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
-        <tbody>
-          ${Object.values(m.byMode).map((md) => `<tr><td colspan="2">${esc(term(md.mode))} (${esc(t('fundsInHandPrefix'))})</td><td class="num">${fmt(md.fundsInHand)}</td></tr>`).join('')}
-          <tr class="rep-subhdr"><td colspan="2">${esc(t('fundsInHandPrefix'))}</td><td class="num">${fmt(m.fundsInHand)}</td></tr>
-          <tr><td colspan="2">${esc(t('lessPending'))}</td><td class="num">−${fmt(m.pendingExpense)}</td></tr>
-          <tr class="rep-total"><td>${esc(t('netAfterReimb'))}</td><td class="${m.balanced ? 'rep-check-ok' : 'rep-check-warn'}" style="text-align:center">${esc(m.balanced ? t('balanced') : t('checkDiff'))}</td><td class="num">${fmt(m.fundsInHand - m.pendingExpense)}</td></tr>
-        </tbody>
-      </table>` : ''}
-      ${pendingMembers.length ? `<table class="rep-table"><thead><tr><th>${esc(t('pendingDuesList'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead><tbody>${pendingMembers.map((mb) => `<tr><td>${esc(mb.name)}</td><td class="num">${fmt(mb.pending)}</td></tr>`).join('')}</tbody></table>` : ''}
-      ${donorsSection}
-      ${itemizedSection}
-      <div class="rep-sigs">
-        <div class="rep-sig-box"><strong>${esc(s.signatory_1_role || 'Vicar / President')}</strong><span>${esc(s.signatory_1_name || '(Signature & Name)')}</span></div>
-        <div class="rep-sig-box"><strong>${esc(s.signatory_2_role || 'Secretary')}</strong><span>${esc(s.signatory_2_name || '(Signature & Name)')}</span></div>
-        <div class="rep-sig-box"><strong>${esc(s.signatory_3_role || 'Treasurer')}</strong><span>${esc(s.signatory_3_name || '(Signature & Name)')}</span></div>
-      </div>
-      <div class="rep-foot">${esc(s.church_name || 'Church Accounts Manager')} • ${todayIso()}</div>
     `;
   }
 
@@ -1907,21 +1943,28 @@
     if (newPinVal) updated.new_committee_pin = newPinVal;
     state.settings = { ...state.settings, ...updated };
     saveState();
-    $('settingsModal').classList.add('hidden');
-    renderAll();
 
     if (isLiveConfigured() && navigator.onLine) {
+      $('connMsg').textContent = 'Saving to Google Sheet...';
       try {
         const res = await apiPost({ action: 'saveSettings', settings: updated });
-        if (!res.ok) throw new Error(res.error);
+        if (!res.ok) throw new Error(res.error || 'Sheet rejected update');
         if (newPinVal) { config.pin = newPinVal; saveConfig(); }
         if (res.data) applyRemoteData(res.data);
+        $('connMsg').textContent = 'Saved to Google Sheet ✓';
+        $('settingsModal').classList.add('hidden');
         renderAll();
         showToast(t('synced'));
       } catch (err) {
-        showToast('Saved locally (' + err.message + ')', 3400);
+        $('connMsg').textContent = '⚠️ Google Sheet save failed: ' + err.message + ' (Redeploy Code.gs as New version or check Committee PIN.)';
+        renderAll();
+        showToast('Sheet save failed: ' + err.message, 4200);
       }
-    } else showToast(t('saved'));
+    } else {
+      $('settingsModal').classList.add('hidden');
+      renderAll();
+      showToast(t('saved'));
+    }
   }
 
   function copyWhatsappSummary() {
@@ -2072,9 +2115,16 @@
       config.scriptUrl = url;
       config.pin = $('cfgPin').value.trim();
       saveConfig();
+      const draftChurch = $('setChurchName').value.trim();
+      const draftMove = $('setMovementName').value.trim();
       $('connMsg').textContent = 'Connecting...';
       await syncFromSheet(false);
-      $('connMsg').textContent = state.syncedAt ? `Connected! Last sync: ${new Date(state.syncedAt).toLocaleString()}` : 'Check URL & deployment permissions.';
+      // If Sheet is still blank, preserve user's typed values in the form and remind them to Save Settings
+      if (!state.settings.church_name && draftChurch) $('setChurchName').value = draftChurch;
+      if (state.settings.movement_name === 'Parish / Organization' && draftMove) $('setMovementName').value = draftMove;
+      $('connMsg').textContent = state.syncedAt
+        ? `Connected! Last sync: ${new Date(state.syncedAt).toLocaleString()} — Tap "Save Settings" to write details to Google Sheet.`
+        : 'Check URL & deployment permissions.';
     });
 
     $('disconnectBtn').addEventListener('click', () => {
