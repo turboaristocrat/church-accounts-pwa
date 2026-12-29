@@ -1,5 +1,5 @@
 /* Church Accounts Manager — Service Worker (App Shell Cache) */
-const CACHE_NAME = 'church-accounts-v32';
+const CACHE_NAME = 'church-accounts-v33';
 const APP_SHELL = [
   './',
   './index.html',
