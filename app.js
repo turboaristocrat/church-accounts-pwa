@@ -2198,12 +2198,29 @@
       const pendingCount = memberTxs.filter((tx) => tx.type === 'Expense' && tx.status === 'Pending').length;
       const autoOpen = mb.pending > 0 ? 'open' : '';
 
+      // Detect most recent reimbursement (prioritize explicit reimbursement stamps, fallback to latest settled expense)
+      const settledExps = memberTxs.filter((tx) => tx.type === 'Expense' && tx.status !== 'Pending');
+      const reimbRecords = settledExps.map((tx) => {
+        const meta = parseReimbMeta(tx);
+        return {
+          tx,
+          amt: num(tx.expense || tx.amount),
+          date: meta.reimbDate || tx.date || '',
+          sortKey: (meta.hasStamp ? '1_' : '0_') + (tx.updatedAt || meta.reimbDate || tx.date || ''),
+          isPartial: meta.isPartial,
+          hasStamp: meta.hasStamp,
+          mode: tx.paymentMode || 'Cash'
+        };
+      }).sort((a, b) => String(b.sortKey).localeCompare(String(a.sortKey)));
+      const lastReimb = reimbRecords.find((r) => r.hasStamp) || null;
+
       const txRowsHtml = memberTxs.map((tx) => {
         const isInc = tx.type === 'Income';
         const amt = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
         const isPend = !isInc && tx.status === 'Pending';
+        const meta = (!isInc && !isPend) ? parseReimbMeta(tx) : { hasStamp: false, isPartial: false, reimbDate: '' };
         const statusCls = isPend ? 'pending' : (isInc ? 'inc' : 'settled');
-        const statusLbl = isPend ? t('pending') : (isInc ? t('income') : t('settled'));
+        const statusLbl = isPend ? t('pending') : (isInc ? t('income') : (meta.isPartial ? `${t('settled')} (Partial)` : t('settled')));
         return `
           <div class="settle-tx-row" data-tx-id="${esc(tx.id)}">
             <div class="settle-tx-main">
@@ -2211,13 +2228,16 @@
               <div class="settle-tx-meta">
                 <span>${esc(tx.date || '—')}</span>
                 <span>• ${esc(term(tx.category))}</span>
+                ${!isInc ? `<span>• ${esc(term(tx.paymentMode || 'Cash'))}</span>` : ''}
                 <span class="settle-st-pill ${statusCls}">${esc(statusLbl)}</span>
+                ${meta.hasStamp && meta.reimbDate ? `<span class="settle-reimb-date">Paid ${esc(meta.reimbDate)}</span>` : ''}
                 ${tx.billPhotoUrl ? `<span class="settle-bill-dot">📎</span>` : ''}
               </div>
             </div>
             <div class="settle-tx-right">
               <span class="settle-tx-amt ${isInc ? 'inc-color' : ''}">${isInc ? '+' : ''}${fmt(amt)}</span>
               ${isPend ? `<button type="button" class="btn-mini-settle" data-settle-id="${esc(tx.id)}" data-settle-owner="${esc(mb.name)}">✓ Settle</button>` : ''}
+              ${!isInc && !isPend ? `<button type="button" class="btn-mini-undo" data-undo-settle="${esc(tx.id)}" title="Undo / reverse reimbursement">↩ Undo</button>` : ''}
               <span class="settle-row-chev">›</span>
             </div>
           </div>
@@ -2232,6 +2252,7 @@
               <div>
                 <div class="settle-name">${esc(mb.name)} <span class="settle-count-pill">${memberTxs.length}</span></div>
                 <div class="settle-nums">${esc(t('spent'))}: <strong>${fmt(mb.spent)}</strong> • ${esc(t('settled'))}: <strong>${fmt(mb.settled)}</strong>${mb.given > 0 ? ` • ${esc(t('contributed'))}: <strong>${fmt(mb.given)}</strong>` : ''}</div>
+                ${lastReimb ? `<div class="settle-last-line">Last reimbursed: <strong>${fmt(lastReimb.amt)}</strong> • ${esc(term(lastReimb.mode))}${lastReimb.date ? ` • ${esc(lastReimb.date)}` : ''}${lastReimb.isPartial ? ' (Partial)' : ''}</div>` : ''}
               </div>
             </div>
             <div class="settle-head-right">
@@ -2255,6 +2276,13 @@
         e.preventDefault();
         e.stopPropagation();
         openSettleModal(btn.getAttribute('data-settle-owner'), btn.getAttribute('data-settle-id'));
+      });
+    });
+    $('settlementsList').querySelectorAll('[data-undo-settle]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        handleUndoReimbursement(btn.getAttribute('data-undo-settle'));
       });
     });
     $('settlementsList').querySelectorAll('.settle-tx-row').forEach((row) => {
@@ -3090,6 +3118,104 @@
     } finally {
       btn.disabled = false;
     }
+  }
+
+  function parseReimbMeta(tx) {
+    const notes = String((tx && tx.notes) || '');
+    const mPart = notes.match(/Partial reimbursement:\s*[^\n]*?on\s+(\d{4}-\d{2}-\d{2})/i);
+    const mFull = notes.match(/Reimbursed on\s+(\d{4}-\d{2}-\d{2})/i);
+    const mMode = notes.match(/paid shop via\s+([^;,)]+)[;,]\s*reimbursed via/i);
+    return {
+      hasStamp: !!(mPart || mFull),
+      isPartial: !!mPart,
+      reimbDate: (mPart && mPart[1]) || (mFull && mFull[1]) || '',
+      origMode: mMode ? mMode[1].trim() : ''
+    };
+  }
+
+  function stripReimbStamps(notes) {
+    return stripClientTag(notes)
+      .split(/\r?\n/)
+      .filter((line) => !/^\s*(?:Partial reimbursement:|Reimbursed on\s+\d{4}-\d{2}-\d{2})/i.test(line))
+      .join('\n')
+      .trim();
+  }
+
+  async function handleUndoReimbursement(txId) {
+    requireEditAccess(async () => {
+      const tx = state.transactions.find((x) => x.id === txId);
+      if (!tx || tx.type !== 'Expense') return;
+      const meta = parseReimbMeta(tx);
+      const paidAmt = round2(num(tx.expense || tx.amount));
+
+      // Check for a linked split "(Balance)" row still sitting Pending
+      const linkedBal = state.transactions.find((b) =>
+        b.id !== tx.id &&
+        b.type === 'Expense' &&
+        b.status === 'Pending' &&
+        String(b.notes || '').indexOf(`Balance remaining from ${tx.id} (`) === 0
+      );
+
+      if (linkedBal) {
+        const balAmt = round2(num(linkedBal.expense || linkedBal.amount));
+        const mergedAmt = round2(paidAmt + balAmt);
+        const ok = confirm(
+          `Undo partial reimbursement of ${fmt(paidAmt)}?\n\nThis will merge it back with ${linkedBal.id} (${fmt(balAmt)}) into one Pending bill of ${fmt(mergedAmt)}.`
+        );
+        if (!ok) return;
+
+        tx.expense = mergedAmt;
+        tx.income = 0;
+        tx.status = 'Pending';
+        if (meta.origMode) tx.paymentMode = meta.origMode;
+        tx.notes = stripReimbStamps(tx.notes);
+        tx.updatedAt = new Date().toISOString();
+        state.transactions = state.transactions.filter((x) => x.id !== linkedBal.id);
+        saveState();
+        renderAll();
+
+        const ops = [
+          { action: 'updateTransaction', transaction: { ...tx } },
+          { action: 'deleteTransaction', id: linkedBal.id }
+        ];
+        if (!isLiveConfigured()) {
+          showToast(`Reverted to ${fmt(mergedAmt)} Pending ✓`, 3800);
+        } else if (!navigator.onLine) {
+          ops.forEach(queueOutbox);
+          showToast(t('queuedOffline'), 3800);
+        } else {
+          setSyncBadge('syncing', t('syncing'));
+          let lastData = null;
+          let failed = false;
+          for (let i = 0; i < ops.length; i++) {
+            const res = await apiPost(ops[i]);
+            if (!res.ok) {
+              for (let j = i; j < ops.length; j++) queueOutbox(ops[j]);
+              failed = true;
+              showToast('Sync error: ' + (res.error || 'Queued offline'), 4500);
+              break;
+            }
+            if (res.data) lastData = res.data;
+          }
+          if (!failed && lastData) applyRemoteData(lastData);
+          updateSyncUI();
+          renderAll();
+          if (!failed) showToast(`Undone ✓ Merged back to ${fmt(mergedAmt)} Pending`, 3800);
+        }
+        return;
+      }
+
+      const ok = confirm(`Undo reimbursement of ${fmt(paidAmt)} for "${tx.description || term(tx.category)}" and mark it Pending again?`);
+      if (!ok) return;
+
+      tx.status = 'Pending';
+      if (meta.origMode) tx.paymentMode = meta.origMode;
+      tx.notes = stripReimbStamps(tx.notes);
+      tx.updatedAt = new Date().toISOString();
+      saveState();
+      renderAll();
+      await syncWrite({ action: 'updateTransaction', transaction: { ...tx } }, `Reverted ${fmt(paidAmt)} to Pending ✓`);
+    });
   }
 
   const round2 = (v) => Math.round(num(v) * 100) / 100;
