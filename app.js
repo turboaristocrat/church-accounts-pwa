@@ -1800,7 +1800,36 @@
           : (bCats.length > 1
             ? bCats.map((c) => `<span class="bud-cat-chip">${esc(term(c))}</span>`).join('')
             : esc(term(bCats[0] || b.category)));
+        let catBreakHtml = '';
+        if ((bAll || bCats.length > 1) && b.matchedTxs.length) {
+          const catMap = {};
+          for (const tx of b.matchedTxs) {
+            const cn = tx.category || 'Other Expense';
+            catMap[cn] = (catMap[cn] || 0) + num(tx.expense || tx.amount);
+          }
+          const catEntries = Object.entries(catMap).sort((a, bb) => bb[1] - a[1]);
+          const maxC = Math.max(1, ...catEntries.map((x) => x[1]));
+          const unspent = !bAll ? bCats.filter((c) => !catEntries.some(([cn]) => normKey(cn) === normKey(c))) : [];
+          catBreakHtml = `
+            <div class="bud-cat-breakdown">
+              <div class="bud-cat-bd-title">${esc(t('catBreakdownLbl'))}</div>
+              <div class="fund-cat-bars">
+                ${catEntries.map(([cn, amt]) => `
+                  <div class="fund-cat-row">
+                    <div class="fund-cat-meta">
+                      <span>${esc(term(cn))}</span>
+                      <strong>${fmt(amt)} <small>(${b.actual > 0 ? Math.round((amt / b.actual) * 100) : 0}%)</small></strong>
+                    </div>
+                    <div class="progress-bar" style="height:5px;margin:0"><div class="progress-fill ${cls}" style="width:${(amt / maxC) * 100}%"></div></div>
+                  </div>
+                `).join('')}
+              </div>
+              ${unspent.length ? `<div class="bud-cat-unspent">${esc(config.lang === 'ml' ? 'ചെലവില്ലാത്തവ:' : 'No spend yet:')} ${unspent.map((c) => esc(term(c))).join(', ')}</div>` : ''}
+            </div>
+          `;
+        }
         const txDetailsHtml = b.matchedTxs.length ? `
+          ${catBreakHtml}
           <details class="bud-tx-acc">
             <summary class="bud-tx-sum">
               <span>${b.matchedTxs.length} matching expense${b.matchedTxs.length > 1 ? 's' : ''}</span>
