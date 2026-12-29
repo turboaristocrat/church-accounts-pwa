@@ -1375,13 +1375,14 @@
 
     $('budgetGroups').innerHTML = Object.entries(groups).map(([ev, rows]) => {
       let gEst = 0, gAct = 0;
+      const isSingle = rows.length === 1;
       const cards = rows.map((b) => {
         gEst += b.est; gAct += b.actual;
         const pct = b.est > 0 ? Math.round((b.actual / b.est) * 100) : 0;
         const cls = pct > 100 ? 'over' : (pct >= 80 ? 'warn' : 'ok');
         const isOver = b.variance < 0;
         return `
-          <div class="bud-card ${isOver ? 'over' : ''}">
+          <div class="bud-card ${isSingle ? 'is-single' : ''} ${isOver ? 'over' : ''}">
             <div class="bud-card-top">
               <div>
                 <div class="bud-card-title">${esc(term(b.category))}</div>
@@ -1389,15 +1390,17 @@
               </div>
               <span class="bud-pct-pill ${cls}">${b.est > 0 ? pct + '%' : '—'}</span>
             </div>
-            <div class="progress-bar" style="height:7px;margin:0"><div class="progress-fill ${cls}" style="width:${Math.min(100, pct)}%"></div></div>
-            <div class="bud-nums-row">
-              <div><small>${esc(t('estBudget'))}</small><strong>${fmt(b.est)}</strong></div>
-              <div><small>${esc(t('actual'))}</small><strong style="color:var(--exp)">${fmt(b.actual)}</strong></div>
-              <div><small>${esc(isOver ? t('overWord') : t('leftWord'))}</small><strong class="${isOver ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(b.variance))}</strong></div>
-            </div>
-            <div class="bud-card-actions">
-              <button type="button" class="btn-secondary" data-edit-bud="${esc(b.id)}">✏️ ${esc(t('edit'))}</button>
-              <button type="button" class="btn-primary" data-exp-bud-ev="${esc(b.event)}" data-exp-bud-cat="${esc(b.category)}">${esc(t('addExpenseShort'))}</button>
+            <div class="progress-bar" style="height:8px;margin:0"><div class="progress-fill ${cls}" style="width:${Math.min(100, pct)}%"></div></div>
+            <div class="bud-card-foot">
+              <div class="bud-nums-row">
+                <div><small>${esc(t('estBudget'))}</small><strong>${fmt(b.est)}</strong></div>
+                <div><small>${esc(t('actual'))}</small><strong style="color:var(--exp)">${fmt(b.actual)}</strong></div>
+                <div><small>${esc(isOver ? t('overWord') : t('leftWord'))}</small><strong class="${isOver ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(b.variance))}</strong></div>
+              </div>
+              <div class="bud-card-actions">
+                <button type="button" class="btn-secondary" data-edit-bud="${esc(b.id)}">✏️ ${esc(t('edit'))}</button>
+                <button type="button" class="btn-primary" data-exp-bud-ev="${esc(b.event)}" data-exp-bud-cat="${esc(b.category)}">${esc(t('addExpenseShort'))}</button>
+              </div>
             </div>
           </div>
         `;
@@ -1412,13 +1415,20 @@
         - state.transactions
         .filter((tx) => isTransferTx(tx) && tx.type === 'Expense' && tx.event === ev)
         .reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
+      const fundedPill = gFunded > 0 ? `<span class="bud-funded-pill">${esc(t('allocatedLbl'))}: ${fmt(gFunded)}</span>` : '';
+      const groupSummary = isSingle
+        ? ''
+        : `<span class="bud-group-totals">${fmt(gAct)} / ${fmt(gEst)} (${gPct}%) • <span class="${gVar < 0 ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(gVar))} ${esc(gVar < 0 ? t('overWord') : t('leftWord'))}</span></span>`;
       return `
-        <div class="card budget-group">
+        <div class="card budget-group ${isSingle ? 'is-single-group' : ''}">
           <div class="bud-group-head">
-            <h3>${esc(term(ev))}</h3>
-            <span class="bud-group-totals">${gFunded > 0 ? `<span style="color:var(--inc)">${esc(t('allocatedLbl'))}: ${fmt(gFunded)}</span> • ` : ''}${fmt(gAct)} / ${fmt(gEst)} (${gPct}%) • <span class="${gVar < 0 ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(gVar))} ${esc(gVar < 0 ? t('overWord') : t('leftWord'))}</span></span>
+            <div class="bud-group-title-wrap">
+              <h3>${esc(term(ev))}</h3>
+              ${fundedPill}
+            </div>
+            ${groupSummary}
           </div>
-          <div class="bud-cards-grid">${cards}</div>
+          <div class="bud-cards-grid ${isSingle ? 'single' : ''}">${cards}</div>
         </div>
       `;
     }).join('');
