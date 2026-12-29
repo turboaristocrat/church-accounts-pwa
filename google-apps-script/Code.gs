@@ -116,6 +116,11 @@ function doPost(e) {
       return jsonOut({ ok: false, code: 'PIN_REQUIRED', error: 'Valid Committee PIN is required to make changes.' });
     }
 
+    if (action === 'parseReceipt') {
+      var parsedRec = parseReceipt_(body.base64 || '', body.mimeType || 'image/jpeg');
+      return jsonOut({ ok: true, receipt: parsedRec });
+    }
+
     lock.waitLock(15000);
     locked = true;
 
@@ -176,11 +181,6 @@ function doPost(e) {
     if (action === 'uploadBillPhoto') {
       var uploaded = uploadBillPhoto_(body.base64 || '', body.mimeType || 'image/jpeg', body.fileName || '');
       return jsonOut({ ok: true, file: uploaded });
-    }
-
-    if (action === 'parseReceipt') {
-      var parsedRec = parseReceipt_(body.base64 || '', body.mimeType || 'image/jpeg');
-      return jsonOut({ ok: true, receipt: parsedRec });
     }
 
     return jsonOut({ ok: false, error: 'Unknown POST action: ' + action });
@@ -877,41 +877,24 @@ function parseReceipt_(base64Data, mimeType) {
   if (commaIdx !== -1) cleanB64 = cleanB64.slice(commaIdx + 1);
 
   var customModel = String(props.getProperty('GEMINI_MODEL') || '').trim();
-  var modelsToTry = customModel
-    ? [customModel]
-    : ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
+  var cache = CacheService.getScriptCache();
+  var cachedModel = cache ? String(cache.get('GEMINI_WORKING_MODEL') || '').trim() : '';
+  var defaultModels = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+  var modelsToTry = [];
+  if (customModel) {
+    modelsToTry = [customModel];
+  } else {
+    if (cachedModel) modelsToTry.push(cachedModel);
+    for (var m = 0; m < defaultModels.length; m++) {
+      if (modelsToTry.indexOf(defaultModels[m]) === -1) modelsToTry.push(defaultModels[m]);
+    }
+  }
 
   var prompt = [
-    'Read this bill/receipt photo (may be English, Malayalam, printed, thermal, or handwritten Indian receipt).',
-    'Extract strictly valid JSON matching this schema:',
-    '{',
-    '  "vendor": "short shop or vendor name, empty string if unclear",',
-    '  "date": "YYYY-MM-DD if clearly shown, else empty string",',
-    '  "billRef": "invoice/bill number if shown, else empty string",',
-    '  "total": 0,',
-    '  "items": [',
-    '    { "name": "item name", "qty": "quantity e.g. 2 or 500g or empty", "unitPrice": 0, "amount": 0 }',
-    '  ]',
-    '}',
-    'Rules:',
-    '- Return exact numbers (no currency symbols) for total, unitPrice, and amount.',
-    '- Include every line item visible. Do not invent items.',
-    '- Keep item names concise and readable (translate Malayalam only if ambiguous, otherwise keep clean English or Malayalam as written).',
-    '- If there are discounts, taxes, or delivery charges, include them as line items or ensure total matches the grand total on the bill.'
+    'Extract this Indian receipt/bill (English, Malayalam, printed, or handwritten) as JSON only:',
+    '{"vendor":"","date":"YYYY-MM-DD","billRef":"","total":0,"items":[{"name":"","qty":"","unitPrice":0,"amount":0}]}',
+    'Rules: exact numbers (no currency symbols); include every visible line item (and tax/discount/delivery if shown); empty string if unclear; concise readable item names.'
   ].join('\n');
-
-  var payload = {
-    contents: [{
-      parts: [
-        { text: prompt },
-        { inline_data: { mime_type: mimeType || 'image/jpeg', data: cleanB64 } }
-      ]
-    }],
-    generationConfig: {
-      responseMimeType: 'application/json',
-      temperature: 0.1
-    }
-  };
 
   var lastErr = '';
   var rawText = '';
@@ -919,6 +902,22 @@ function parseReceipt_(base64Data, mimeType) {
 
   for (var i = 0; i < modelsToTry.length; i++) {
     var model = modelsToTry[i];
+    var genConfig = {
+      responseMimeType: 'application/json',
+      temperature: 0.1
+    };
+    if (model === 'gemini-2.5-flash') {
+      genConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+    var payload = {
+      contents: [{
+        parts: [
+          { text: prompt },
+          { inline_data: { mime_type: mimeType || 'image/jpeg', data: cleanB64 } }
+        ]
+      }],
+      generationConfig: genConfig
+    };
     var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
     var res = UrlFetchApp.fetch(url, {
       method: 'post',
@@ -935,10 +934,12 @@ function parseReceipt_(base64Data, mimeType) {
       if (cands.length && cands[0].content && cands[0].content.parts && cands[0].content.parts.length) {
         rawText = String(cands[0].content.parts[0].text || '').trim();
         usedModel = model;
+        if (cache && !customModel) cache.put('GEMINI_WORKING_MODEL', model, 21600);
         break;
       }
       lastErr = 'Empty response from ' + model;
     } else if (code === 404 && i < modelsToTry.length - 1) {
+      if (cache && model === cachedModel) cache.remove('GEMINI_WORKING_MODEL');
       lastErr = 'Model not found: ' + model;
       continue;
     } else {
@@ -982,4 +983,10 @@ function parseReceipt_(base64Data, mimeType) {
     breakdown: lines.join('\n'),
     modelUsed: usedModel
   };
+}
+
+// One-click helper to trigger Google Apps Script external_request authorization
+function authorizeGemini() {
+  UrlFetchApp.fetch('https://generativelanguage.googleapis.com/', { muteHttpExceptions: true });
+  Logger.log('External request permission OK!');
 }

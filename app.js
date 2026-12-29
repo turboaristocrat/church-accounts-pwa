@@ -2370,6 +2370,24 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function downscaleDataUrl(dataUrl, maxW = 900, quality = 0.72) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        let { width: w, height: h } = img;
+        if (w <= maxW) { resolve(dataUrl); return; }
+        h = Math.round(h * (maxW / w));
+        w = maxW;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL('image/jpeg', quality));
+      };
+      img.src = dataUrl;
+    });
+  }
+
   async function handleScanReceipt() {
     if (!isLiveConfigured()) {
       showToast('Connect Google Sheet first (Settings → Web App URL).', 3600);
@@ -2387,12 +2405,18 @@
 
     const btn = $('scanReceiptBtn');
     btn.disabled = true;
+    const t0 = Date.now();
     $('photoStatus').textContent = t('scanningReceipt');
+    const tick = setInterval(() => {
+      const secs = Math.floor((Date.now() - t0) / 1000);
+      if (secs >= 1) $('photoStatus').textContent = `${t('scanningReceipt')} ${secs}s`;
+    }, 1000);
     try {
+      const scanBase64 = await downscaleDataUrl(pendingPhotoFile.base64, 900, 0.72);
       const res = await apiPost({
         action: 'parseReceipt',
-        base64: pendingPhotoFile.base64,
-        mimeType: pendingPhotoFile.mimeType
+        base64: scanBase64,
+        mimeType: 'image/jpeg'
       });
       if (!res.ok) {
         const msg = String(res.error || 'Scan failed');
@@ -2421,13 +2445,15 @@
         $('txDescription').value = r.vendor;
       }
       if ($('txMoreDetails')) $('txMoreDetails').open = true;
+      const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
       const itemCount = Array.isArray(r.items) ? r.items.length : 0;
-      $('photoStatus').textContent = itemCount ? `Scanned ${itemCount} item(s) ✓` : 'Scanned (no line items found)';
+      $('photoStatus').textContent = itemCount ? `Scanned ${itemCount} item(s) in ${elapsed}s ✓` : `Scanned in ${elapsed}s (no line items found)`;
       showToast(itemCount ? `✨ ${itemCount} item(s) added to Notes!` : 'Receipt scanned!', 3400);
     } catch (err) {
       $('photoStatus').textContent = '⚠️ ' + err.message;
       showToast(err.message, 4800);
     } finally {
+      clearInterval(tick);
       btn.disabled = false;
     }
   }
