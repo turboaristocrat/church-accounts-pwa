@@ -118,8 +118,19 @@
       renameCatNote: 'Renaming automatically updates matching Transactions & Budget rows.',
       notesBreakdown: 'Notes / Item Breakdown (Optional)',
       notesBreakdownPlaceholder: 'e.g., Cups 50x2=100, Tea 20x15=300, Water 10x20=200 (toggle in Report to include/hide)',
-      includeNotesOpt: 'Include notes / item breakdown',
-      includeDonorsOpt: 'Include donor list',
+      includeNotesOpt: 'Notes / Item Details',
+      includeDonorsOpt: 'Donor List',
+      reportSectionsTitle: 'Choose What to Include',
+      presetMinimal: 'Simple',
+      presetFull: 'Select All',
+      incSummaryOpt: 'Receipts & Payments',
+      incReconOpt: 'Cash / Bank Balance',
+      incPendingOpt: 'Pending Dues',
+      incFundsOpt: 'Fund Summary',
+      incBudgetOpt: 'Budget vs Actual',
+      incSigsOpt: 'Signatures',
+      styleClassic: 'Classic',
+      styleModern: 'Modern',
       donorsReportTitle: 'Donors & Contributors',
       contributionsWord: 'entries',
       navReport: 'Report',
@@ -329,7 +340,7 @@
       presetThisYear: 'This Year',
       presetThisMonth: 'This Month',
       presetCustom: 'Custom Range',
-      includeTxList: 'Include itemized transaction list',
+      includeTxList: 'Transactions List',
       allFundsCombined: 'All Funds & Programs (Combined)',
       itemizedTxTitle: 'Itemized Transactions',
       eventBudgetTitle: 'Budget vs Actual',
@@ -387,8 +398,19 @@
       renameCatNote: 'പേര് മാറ്റിയാൽ Matching വരവ്-ചെലവ് & ബജറ്റ് വരികളും തനിയെ മാറും.',
       notesBreakdown: 'കുറിപ്പുകൾ / വിശദാംശങ്ങൾ (ഐച്ഛികം)',
       notesBreakdownPlaceholder: 'ഉദാ: കപ്പ് 50x2=100, ചായ 20x15=300, വെള്ളം 10x20=200 (റിപ്പോർട്ടിൽ കാണിക്കണോ വേണ്ടയോ എന്ന് തിരഞ്ഞെടുക്കാം)',
-      includeNotesOpt: 'നോട്ടുകൾ / വിശദാംശങ്ങൾ റിപ്പോർട്ടിൽ ചേർക്കുക',
-      includeDonorsOpt: 'ദാതാക്കളുടെ ലിസ്റ്റ് റിപ്പോർട്ടിൽ ചേർക്കുക',
+      includeNotesOpt: 'നോട്ട് / ഐറ്റം വിവരങ്ങൾ',
+      includeDonorsOpt: 'ദാതാക്കളുടെ ലിസ്റ്റ്',
+      reportSectionsTitle: 'റിപ്പോർട്ടിൽ എന്തൊക്കെ വേണം?',
+      presetMinimal: 'ലളിതം',
+      presetFull: 'എല്ലാം',
+      incSummaryOpt: 'വരവ്-ചെലവ് സംഗ്രഹം',
+      incReconOpt: 'കയ്യിലുള്ള ബാലൻസ്',
+      incPendingOpt: 'കൊടുക്കാനുള്ള ബാക്കി',
+      incFundsOpt: 'ഫണ്ട് സംഗ്രഹം',
+      incBudgetOpt: 'ബജറ്റ് vs ചെലവ്',
+      incSigsOpt: 'ഒപ്പുകൾ',
+      styleClassic: 'ക്ലാസിക്',
+      styleModern: 'മോഡേൺ',
       donorsReportTitle: 'സംഭാവന നൽകിയവരുടെ പട്ടിക',
       contributionsWord: 'തവണ',
       navReport: 'റിപ്പോർട്ട്',
@@ -598,7 +620,7 @@
       presetThisYear: 'ഈ വർഷം',
       presetThisMonth: 'ഈ മാസം',
       presetCustom: 'തീയതി തിരഞ്ഞെടുക്കാം',
-      includeTxList: 'വിശദമായ ഇടപാട് പട്ടിക ഉൾപ്പെടുത്തുക',
+      includeTxList: 'ഇടപാടുകളുടെ ലിസ്റ്റ്',
       allFundsCombined: 'എല്ലാ ഫണ്ടുകളും (മൊത്തം / വാർഷികം)',
       itemizedTxTitle: 'വിശദമായ വരവ്-ചെലവ് പട്ടിക',
       eventBudgetTitle: 'ബജറ്റ് vs ശരിക്കുള്ള ചെലവ്',
@@ -2221,6 +2243,11 @@
     }
   }
 
+  const DEFAULT_REPORT_SECS = {
+    summary: true, recon: true, pending: true, funds: false, budget: false, donors: false, tx: true, notes: false, sigs: true
+  };
+  let reportStyle = (config.reportStyle === 'modern') ? 'modern' : 'classic';
+
   function getReportContext() {
     const scope = ($('repScope') && $('repScope').value) || '';
     const category = ($('repCategory') && $('repCategory').value) || '';
@@ -2228,9 +2255,15 @@
     const preset = ($('repPreset') && $('repPreset').value) || 'all';
     const from = ($('repFrom') && $('repFrom').value) || '';
     const to = ($('repTo') && $('repTo').value) || '';
-    const includeTx = !$('repIncludeTx') || $('repIncludeTx').checked;
-    const includeNotes = !$('repIncludeNotes') || $('repIncludeNotes').checked;
+    const includeSummary = !$('repIncSummary') || $('repIncSummary').checked;
+    const includeRecon = !$('repIncRecon') || $('repIncRecon').checked;
+    const includePending = !$('repIncPending') || $('repIncPending').checked;
+    const includeFunds = !!($('repIncFunds') && $('repIncFunds').checked);
+    const includeBudget = !!($('repIncBudget') && $('repIncBudget').checked);
     const includeDonors = !!($('repIncludeDonors') && $('repIncludeDonors').checked);
+    const includeTx = !$('repIncludeTx') || $('repIncludeTx').checked;
+    const includeNotes = !!($('repIncludeNotes') && $('repIncludeNotes').checked);
+    const includeSigs = !$('repIncSigs') || $('repIncSigs').checked;
 
     const filteredTx = state.transactions.filter((tx) => {
       if (scope && tx.event !== scope) return false;
@@ -2247,7 +2280,43 @@
       ? `${from || 'Start'} to ${to || 'Present'}`
       : (preset === 'settings' ? `${state.settings.period_from} to ${state.settings.period_to}` : 'All Dates');
 
-    return { scope, category, tag, preset, from, to, includeTx, includeNotes, includeDonors, filteredTx, isCombined, includeOpening, periodLabel };
+    return {
+      scope, category, tag, preset, from, to,
+      includeSummary, includeRecon, includePending, includeFunds, includeBudget,
+      includeDonors, includeTx, includeNotes, includeSigs,
+      filteredTx, isCombined, includeOpening, periodLabel
+    };
+  }
+
+  function saveReportPrefs() {
+    config.reportStyle = reportStyle;
+    config.reportSections = {
+      summary: !!($('repIncSummary') && $('repIncSummary').checked),
+      recon: !!($('repIncRecon') && $('repIncRecon').checked),
+      pending: !!($('repIncPending') && $('repIncPending').checked),
+      funds: !!($('repIncFunds') && $('repIncFunds').checked),
+      budget: !!($('repIncBudget') && $('repIncBudget').checked),
+      donors: !!($('repIncludeDonors') && $('repIncludeDonors').checked),
+      tx: !!($('repIncludeTx') && $('repIncludeTx').checked),
+      notes: !!($('repIncludeNotes') && $('repIncludeNotes').checked),
+      sigs: !!($('repIncSigs') && $('repIncSigs').checked)
+    };
+    saveConfig();
+  }
+
+  function applyReportPrefsToUI() {
+    const secs = { ...DEFAULT_REPORT_SECS, ...(config.reportSections || {}) };
+    if ($('repIncSummary')) $('repIncSummary').checked = !!secs.summary;
+    if ($('repIncRecon')) $('repIncRecon').checked = !!secs.recon;
+    if ($('repIncPending')) $('repIncPending').checked = !!secs.pending;
+    if ($('repIncFunds')) $('repIncFunds').checked = !!secs.funds;
+    if ($('repIncBudget')) $('repIncBudget').checked = !!secs.budget;
+    if ($('repIncludeDonors')) $('repIncludeDonors').checked = !!secs.donors;
+    if ($('repIncludeTx')) $('repIncludeTx').checked = !!secs.tx;
+    if ($('repIncludeNotes')) $('repIncludeNotes').checked = !!secs.notes;
+    if ($('repIncSigs')) $('repIncSigs').checked = !!secs.sigs;
+    if ($('repStyleClassicBtn')) $('repStyleClassicBtn').classList.toggle('active', reportStyle === 'classic');
+    if ($('repStyleModernBtn')) $('repStyleModernBtn').classList.toggle('active', reportStyle === 'modern');
   }
 
   function applyReportPreset() {
@@ -2308,24 +2377,112 @@
       <tr><td>${esc(t('openingBal'))} — ${esc(t('modeBank'))}${openFundTag}</td><td class="num">${fmt(m.openBank)}</td></tr>
     ` : '';
 
-    const budgetSection = scopedBudgets.length ? `
-      <div class="rep-table-scroll"><table class="rep-table">
+    const isClassic = reportStyle === 'classic';
+    const paperEl = $('printableReport');
+    if (paperEl) paperEl.classList.toggle('classic', isClassic);
+
+    const summarySection = ctx.includeSummary ? (isClassic ? `
+      <div class="cl-sec-head">${esc(t('receipts'))} & ${esc(t('payments'))}</div>
+      <div class="rep-two-col cl-t-account">
+        <table class="rep-table cl-table">
+          <thead><tr><th class="th-inc">${esc(t('receipts'))} (Dr.)</th><th class="num th-inc">${esc(t('amount'))}</th></tr></thead>
+          <tbody>
+            ${openingRows}
+            ${incCats.length ? incCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : (!ctx.includeOpening ? `<tr><td class="muted-td">—</td><td class="num">${fmt(0)}</td></tr>` : '')}
+            <tr class="rep-total"><td>${esc(t('totReceipts'))}</td><td class="num">${fmt(totalReceipts)}</td></tr>
+          </tbody>
+        </table>
+        <table class="rep-table cl-table">
+          <thead><tr><th class="th-exp">${esc(t('payments'))} (Cr.)</th><th class="num th-exp">${esc(t('amount'))}</th></tr></thead>
+          <tbody>
+            ${expCats.length ? expCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td class="muted-td">—</td><td class="num">${fmt(0)}</td></tr>`}
+            <tr class="cl-bal-row"><td><strong>${esc(t('closingNet'))}</strong></td><td class="num"><strong>${fmt(m.netBalance)}</strong></td></tr>
+            <tr class="rep-total"><td>${esc(t('totPayments'))}</td><td class="num">${fmt(totalPaymentsWithClosing)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    ` : `
+      <div class="rep-two-col">
+        <table class="rep-table">
+          <thead><tr><th class="th-inc">${esc(t('receipts'))}</th><th class="num th-inc">${esc(t('amount'))}</th></tr></thead>
+          <tbody>
+            ${openingRows}
+            <tr class="rep-subhdr"><td colspan="2">${esc(t('incByCat'))}</td></tr>
+            ${incCats.length ? incCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
+            <tr class="rep-total"><td>${esc(t('totReceipts'))}</td><td class="num">${fmt(totalReceipts)}</td></tr>
+          </tbody>
+        </table>
+        <table class="rep-table">
+          <thead><tr><th class="th-exp">${esc(t('payments'))}</th><th class="num th-exp">${esc(t('amount'))}</th></tr></thead>
+          <tbody>
+            <tr class="rep-subhdr"><td colspan="2">${esc(t('expByCat'))}</td></tr>
+            ${expCats.length ? expCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
+            <tr><td><strong>${esc(t('closingNet'))}</strong></td><td class="num"><strong>${fmt(m.netBalance)}</strong></td></tr>
+            <tr class="rep-total"><td>${esc(t('totPayments'))}</td><td class="num">${fmt(totalPaymentsWithClosing)}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    `) : '';
+
+    const activeEventRows = Object.values(m.byEvent).filter((e) => e.income > 0 || e.expense > 0 || e.transferIn > 0 || e.transferOut > 0);
+    const fundsSection = (ctx.includeFunds && !ctx.scope && !ctx.category && !ctx.tag && activeEventRows.length) ? `
+      ${isClassic ? `<div class="cl-sec-head">${esc(t('eventSummary'))}</div>` : ''}
+      <div class="rep-table-scroll"><table class="rep-table ${isClassic ? 'cl-table' : ''}">
+        <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th>${m.totalTransfers > 0 ? `<th class="num">${esc(t('transfersCol'))}</th>` : ''}<th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
+        <tbody>
+          ${activeEventRows.map((e) => {
+            const netTr = e.transferIn - e.transferOut;
+            return `<tr><td><strong>${esc(term(e.event))}</strong></td><td class="num"${isClassic ? '' : ' style="color:var(--inc)"'}>${fmt(e.income)}</td><td class="num"${isClassic ? '' : ' style="color:var(--exp)"'}>${fmt(e.expense)}</td>${m.totalTransfers > 0 ? `<td class="num"${isClassic ? '' : ' style="color:var(--bal)"'}>${netTr === 0 ? '—' : (netTr > 0 ? '+' : '') + fmt(netTr)}</td>` : ''}<td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income + netTr - e.expense)}</strong></td></tr>`;
+          }).join('')}
+          <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td>${m.totalTransfers > 0 ? `<td class="num">${fmt(0)}</td>` : ''}<td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
+        </tbody>
+      </table></div>
+    ` : '';
+
+    const budgetSection = (ctx.includeBudget && scopedBudgets.length) ? `
+      ${isClassic ? `<div class="cl-sec-head">${esc(t('eventBudgetTitle'))}</div>` : ''}
+      <div class="rep-table-scroll"><table class="rep-table ${isClassic ? 'cl-table' : ''}">
         <thead><tr><th>${esc(t('eventBudgetTitle'))}</th><th class="num">${esc(t('estBudget'))}</th><th class="num">${esc(t('actual'))}</th><th class="num">${esc(t('variance'))}</th><th class="num">%</th></tr></thead>
         <tbody>
           ${scopedBudgets.map((b) => {
-            const act = ctx.filteredTx.filter((tx) => tx.type === 'Expense' && tx.event === b.event && tx.category === b.category).reduce((a, tx) => a + num(tx.expense || tx.amount), 0);
+            const act = ctx.filteredTx.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && tx.event === b.event && tx.category === b.category).reduce((a, tx) => a + num(tx.expense || tx.amount), 0);
             const est = num(b.estimated);
             const pct = est > 0 ? Math.round((act / est) * 100) + '%' : '—';
             const v = est - act;
-            return `<tr><td><strong>${esc(term(b.category))}</strong> <small style="color:#64748b">(${esc(term(b.event))}${b.description ? ` — ${esc(b.description)}` : ''})</small></td><td class="num">${fmt(est)}</td><td class="num">${fmt(act)}</td><td class="num" style="color:${v < 0 ? 'var(--exp)' : 'var(--inc)'};font-weight:700">${fmt(v)}</td><td class="num">${pct}</td></tr>`;
+            return `<tr><td><strong>${esc(term(b.category))}</strong> <small style="color:#555">(${esc(term(b.event))}${b.description ? ` — ${esc(b.description)}` : ''})</small></td><td class="num">${fmt(est)}</td><td class="num">${fmt(act)}</td><td class="num"${isClassic ? '' : ` style="color:${v < 0 ? 'var(--exp)' : 'var(--inc)'};font-weight:700"`}>${fmt(v)}</td><td class="num">${pct}</td></tr>`;
           }).join('')}
+        </tbody>
+      </table></div>
+    ` : '';
+
+    const reconSection = (ctx.includeRecon && ctx.includeOpening) ? `
+      ${isClassic ? `<div class="cl-sec-head">${esc(t('reconTitle'))}</div>` : ''}
+      <div class="rep-table-scroll"><table class="rep-table ${isClassic ? 'cl-table' : ''}">
+        <thead><tr><th colspan="2">${esc(t('reconTitle'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
+        <tbody>
+          ${Object.values(m.byMode).map((md) => `<tr><td colspan="2">${esc(term(md.mode))}</td><td class="num">${fmt(md.fundsInHand)}</td></tr>`).join('')}
+          <tr class="rep-subhdr"><td colspan="2">${esc(t('fundsInHandPrefix'))}</td><td class="num">${fmt(m.fundsInHand)}</td></tr>
+          <tr><td colspan="2">${esc(t('lessPending'))}</td><td class="num">−${fmt(m.pendingExpense)}</td></tr>
+          <tr class="rep-total"><td>${esc(t('netAfterReimb'))}</td><td style="text-align:center"><span class="rep-check-pill ${m.balanced ? 'ok' : 'warn'}">${esc(m.balanced ? t('balanced') : t('checkDiff'))}</span></td><td class="num">${fmt(m.fundsInHand - m.pendingExpense)}</td></tr>
+        </tbody>
+      </table></div>
+    ` : '';
+
+    const pendingSection = (ctx.includePending && pendingMembers.length) ? `
+      ${isClassic ? `<div class="cl-sec-head">${esc(t('pendingDuesList'))}</div>` : ''}
+      <div class="rep-table-scroll"><table class="rep-table ${isClassic ? 'cl-table' : ''}">
+        <thead><tr><th class="th-pend">${esc(t('pendingDuesList'))}</th><th class="num th-pend">${esc(t('amount'))}</th></tr></thead>
+        <tbody>
+          ${pendingMembers.map((mb) => `<tr><td>${esc(mb.name)}</td><td class="num">${fmt(mb.pending)}</td></tr>`).join('')}
+          <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.pendingExpense)}</td></tr>
         </tbody>
       </table></div>
     ` : '';
 
     const donorEntries = ctx.includeDonors ? Object.values(m.byMember).filter((x) => x.given > 0 && x.name !== 'Treasury Transfer').sort((a, b) => b.given - a.given) : [];
     const donorsSection = donorEntries.length ? `
-      <div class="rep-table-scroll"><table class="rep-table">
+      ${isClassic ? `<div class="cl-sec-head">${esc(t('donorsReportTitle'))}</div>` : ''}
+      <div class="rep-table-scroll"><table class="rep-table ${isClassic ? 'cl-table' : ''}">
         <thead><tr><th class="th-inc">${esc(t('donorsReportTitle'))}</th><th class="num th-inc">${esc(t('amount'))}</th></tr></thead>
         <tbody>
           ${donorEntries.map((d) => `<tr><td>${esc(d.name)}</td><td class="num">${fmt(d.given)}</td></tr>`).join('')}
@@ -2335,26 +2492,30 @@
     ` : '';
 
     const itemizedSection = (ctx.includeTx && ctx.filteredTx.length) ? `
-      <div class="rep-table-scroll"><table class="rep-table">
-        <thead><tr><th>${esc(t('date'))}</th><th>${esc(t('itemizedTxTitle'))}</th><th>${esc(t('paidBy'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th></tr></thead>
+      ${isClassic ? `<div class="cl-sec-head">${esc(t('itemizedTxTitle'))}</div>` : ''}
+      <div class="rep-table-scroll"><table class="rep-table ${isClassic ? 'cl-table' : ''}">
+        <thead><tr>${isClassic ? '<th style="width:28px">#</th>' : ''}<th>${esc(t('date'))}</th><th>${esc(t('itemizedTxTitle'))}</th><th>${esc(t('paidBy'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th></tr></thead>
         <tbody>
-          ${ctx.filteredTx.map((tx) => {
+          ${ctx.filteredTx.map((tx, idx) => {
             const isTr = isTransferTx(tx);
             const cleanNote = stripClientTag(tx.notes);
             const txTags = splitTags(tx.tags).filter((tg) => !(isTr && tg === 'Internal Transfer')).map((tg) => `#${tg}`).join(' ');
             const noteHtml = (ctx.includeNotes && cleanNote) ? `<span class="note-sub">${esc(cleanNote)}</span>` : '';
-            const trBadge = isTr ? ` <small style="color:var(--bal);font-weight:700">[⇄ Transfer]</small>` : '';
+            const trBadge = isTr ? ` <small>[⇄ Transfer]</small>` : '';
+            const incClr = isClassic ? '' : `color:${isTr ? 'var(--bal)' : 'var(--inc)'}`;
+            const expClr = isClassic ? '' : `color:${isTr ? 'var(--bal)' : 'var(--exp)'}`;
             return `
             <tr>
+              ${isClassic ? `<td style="color:#555">${idx + 1}</td>` : ''}
               <td style="white-space:nowrap;vertical-align:top">${esc(tx.date)}</td>
-              <td>${esc(tx.description || term(tx.category))}${trBadge}${txTags ? ` <small style="color:#6d28d9;font-weight:600">${esc(txTags)}</small>` : ''}${tx.billRef ? ` <small style="color:#64748b">(#${esc(tx.billRef)})</small>` : ''}${!isTr && tx.status === 'Pending' ? ` <small style="color:#b45309;font-weight:700">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
+              <td>${esc(tx.description || term(tx.category))}${trBadge}${(!isClassic && txTags) ? ` <small style="color:#6d28d9;font-weight:600">${esc(txTags)}</small>` : ''}${tx.billRef ? ` <small style="color:#555">(${esc(tx.billRef)})</small>` : ''}${!isTr && tx.status === 'Pending' ? ` <small style="font-weight:700">[${esc(t('pending'))}]</small>` : ''}${noteHtml}</td>
               <td style="vertical-align:top">${isTr ? '—' : esc(tx.paidBy || '—')}</td>
-              <td class="num" style="vertical-align:top;color:${isTr ? 'var(--bal)' : 'var(--inc)'}">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
-              <td class="num" style="vertical-align:top;color:${isTr ? 'var(--bal)' : 'var(--exp)'}">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
+              <td class="num" style="vertical-align:top;${incClr}">${tx.type === 'Income' ? fmt(tx.income || tx.amount) : '—'}</td>
+              <td class="num" style="vertical-align:top;${expClr}">${tx.type === 'Expense' ? fmt(tx.expense || tx.amount) : '—'}</td>
             </tr>`;
           }).join('')}
           <tr class="rep-total">
-            <td colspan="3">${esc(t('total'))} (${ctx.filteredTx.length})</td>
+            <td colspan="${isClassic ? 4 : 3}">${esc(t('total'))} (${ctx.filteredTx.length})</td>
             <td class="num">${fmt(m.totalIncome)}</td>
             <td class="num">${fmt(m.totalExpense)}</td>
           </tr>
@@ -2362,15 +2523,43 @@
       </table></div>
     ` : '';
 
-    $('printableReport').innerHTML = `
+    const sigsHtml = ctx.includeSigs ? `
+      <div class="rep-sigs">
+        <div class="rep-sig-box"><strong>${esc(s.signatory_1_role || 'Vicar / President')}</strong><span>${esc(s.signatory_1_name || '(Signature & Name)')}</span></div>
+        <div class="rep-sig-box"><strong>${esc(s.signatory_2_role || 'Secretary')}</strong><span>${esc(s.signatory_2_name || '(Signature & Name)')}</span></div>
+        <div class="rep-sig-box"><strong>${esc(s.signatory_3_role || 'Treasurer')}</strong><span>${esc(s.signatory_3_name || '(Signature & Name)')}</span></div>
+      </div>
+    ` : '';
+
+    $('printableReport').innerHTML = isClassic ? `
+      <div class="rep-inner cl-inner">
+        <div class="cl-head">
+          <div class="cl-church-top">${esc(churchTitle)}</div>
+          ${orgTitle ? `<div class="cl-org-sub">${esc(orgTitle)}</div>` : ''}
+          <div class="cl-divider"></div>
+          <div class="cl-title">${esc(reportSubLine)}</div>
+          <div class="cl-meta">
+            <span><strong>Period:</strong> ${esc(ctx.periodLabel)}</span>
+            ${scopeParts.length ? `<span><strong>Filter:</strong> ${esc(scopeParts.join(' • '))}</span>` : ''}
+            <span><strong>Date:</strong> ${todayIso()}</span>
+          </div>
+        </div>
+        ${summarySection}
+        ${fundsSection}
+        ${budgetSection}
+        ${reconSection}
+        ${pendingSection}
+        ${donorsSection}
+        ${itemizedSection}
+        ${sigsHtml}
+        <div class="rep-foot">${esc(s.church_name || 'Church Accounts Manager')}${orgTitle ? ` • ${esc(orgTitle)}` : ''} • Statement generated on ${todayIso()}</div>
+      </div>
+    ` : `
       <div class="rep-accent-bar"></div>
       <div class="rep-inner">
         <div class="rep-head">
-          ${orgTitle
-            ? `<h2 class="rep-church">${esc(orgTitle)}</h2>
-               <div class="rep-org-badge">${esc(churchTitle)}</div>`
-            : `<h2 class="rep-church">${esc(churchTitle)}</h2>`
-          }
+          <h2 class="rep-church">${esc(churchTitle)}</h2>
+          ${orgTitle ? `<div class="rep-org-badge">${esc(orgTitle)}</div>` : ''}
           <div class="rep-title-line">${esc(reportSubLine)}</div>
           <div class="rep-meta-pills">
             <span class="rep-pill">📅 ${esc(ctx.periodLabel)}</span>
@@ -2397,56 +2586,14 @@
           </div>
         </div>
 
-        <div class="rep-two-col">
-          <table class="rep-table">
-            <thead><tr><th class="th-inc">${esc(t('receipts'))}</th><th class="num th-inc">${esc(t('amount'))}</th></tr></thead>
-            <tbody>
-              ${openingRows}
-              <tr class="rep-subhdr"><td colspan="2">${esc(t('incByCat'))}</td></tr>
-              ${incCats.length ? incCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
-              <tr class="rep-total"><td>${esc(t('totReceipts'))}</td><td class="num">${fmt(totalReceipts)}</td></tr>
-            </tbody>
-          </table>
-          <table class="rep-table">
-            <thead><tr><th class="th-exp">${esc(t('payments'))}</th><th class="num th-exp">${esc(t('amount'))}</th></tr></thead>
-            <tbody>
-              <tr class="rep-subhdr"><td colspan="2">${esc(t('expByCat'))}</td></tr>
-              ${expCats.length ? expCats.map(([c, v]) => `<tr><td>${esc(term(c))}</td><td class="num">${fmt(v)}</td></tr>`).join('') : `<tr><td style="color:#94a3b8">—</td><td class="num">${fmt(0)}</td></tr>`}
-              <tr><td><strong>${esc(t('closingNet'))}</strong></td><td class="num"><strong>${fmt(m.netBalance)}</strong></td></tr>
-              <tr class="rep-total"><td>${esc(t('totPayments'))}</td><td class="num">${fmt(totalPaymentsWithClosing)}</td></tr>
-            </tbody>
-          </table>
-        </div>
-        ${!ctx.scope && !ctx.category && !ctx.tag && Object.values(m.byEvent).some((e) => e.income > 0 || e.expense > 0 || e.transferIn > 0 || e.transferOut > 0) ? `
-        <div class="rep-table-scroll"><table class="rep-table">
-          <thead><tr><th>${esc(t('eventSummary'))}</th><th class="num">${esc(t('income'))}</th><th class="num">${esc(t('expense'))}</th>${m.totalTransfers > 0 ? `<th class="num">${esc(t('transfersCol'))}</th>` : ''}<th class="num">${esc(t('pending'))}</th><th class="num">${esc(t('bal'))}</th></tr></thead>
-          <tbody>
-            ${Object.values(m.byEvent).filter((e) => e.income > 0 || e.expense > 0 || e.transferIn > 0 || e.transferOut > 0).map((e) => {
-              const netTr = e.transferIn - e.transferOut;
-              return `<tr><td><strong>${esc(term(e.event))}</strong></td><td class="num" style="color:var(--inc)">${fmt(e.income)}</td><td class="num" style="color:var(--exp)">${fmt(e.expense)}</td>${m.totalTransfers > 0 ? `<td class="num" style="color:var(--bal)">${netTr === 0 ? '—' : (netTr > 0 ? '+' : '') + fmt(netTr)}</td>` : ''}<td class="num">${fmt(e.pendingExp)}</td><td class="num"><strong>${fmt(e.income + netTr - e.expense)}</strong></td></tr>`;
-            }).join('')}
-            <tr class="rep-total"><td>${esc(t('total'))}</td><td class="num">${fmt(m.totalIncome)}</td><td class="num">${fmt(m.totalExpense)}</td>${m.totalTransfers > 0 ? `<td class="num">${fmt(0)}</td>` : ''}<td class="num">${fmt(m.pendingExpense)}</td><td class="num">${fmt(m.totalIncome - m.totalExpense)}</td></tr>
-          </tbody>
-        </table></div>` : ''}
+        ${summarySection}
+        ${fundsSection}
         ${budgetSection}
-        ${ctx.includeOpening ? `
-        <div class="rep-table-scroll"><table class="rep-table">
-          <thead><tr><th colspan="2">${esc(t('reconTitle'))}</th><th class="num">${esc(t('amount'))}</th></tr></thead>
-          <tbody>
-            ${Object.values(m.byMode).map((md) => `<tr><td colspan="2">${esc(term(md.mode))} (${esc(t('fundsInHandPrefix'))})</td><td class="num">${fmt(md.fundsInHand)}</td></tr>`).join('')}
-            <tr class="rep-subhdr"><td colspan="2">${esc(t('fundsInHandPrefix'))}</td><td class="num">${fmt(m.fundsInHand)}</td></tr>
-            <tr><td colspan="2">${esc(t('lessPending'))}</td><td class="num">−${fmt(m.pendingExpense)}</td></tr>
-            <tr class="rep-total"><td>${esc(t('netAfterReimb'))}</td><td style="text-align:center"><span class="rep-check-pill ${m.balanced ? 'ok' : 'warn'}">${esc(m.balanced ? t('balanced') : t('checkDiff'))}</span></td><td class="num">${fmt(m.fundsInHand - m.pendingExpense)}</td></tr>
-          </tbody>
-        </table></div>` : ''}
-        ${pendingMembers.length ? `<div class="rep-table-scroll"><table class="rep-table"><thead><tr><th class="th-pend">${esc(t('pendingDuesList'))}</th><th class="num th-pend">${esc(t('amount'))}</th></tr></thead><tbody>${pendingMembers.map((mb) => `<tr><td>${esc(mb.name)}</td><td class="num">${fmt(mb.pending)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${reconSection}
+        ${pendingSection}
         ${donorsSection}
         ${itemizedSection}
-        <div class="rep-sigs">
-          <div class="rep-sig-box"><strong>${esc(s.signatory_1_role || 'Vicar / President')}</strong><span>${esc(s.signatory_1_name || '(Signature & Name)')}</span></div>
-          <div class="rep-sig-box"><strong>${esc(s.signatory_2_role || 'Secretary')}</strong><span>${esc(s.signatory_2_name || '(Signature & Name)')}</span></div>
-          <div class="rep-sig-box"><strong>${esc(s.signatory_3_role || 'Treasurer')}</strong><span>${esc(s.signatory_3_name || '(Signature & Name)')}</span></div>
-        </div>
+        ${sigsHtml}
         <div class="rep-foot">${esc(s.church_name || 'Church Accounts Manager')}${orgTitle ? ` • ${esc(orgTitle)}` : ''} • Generated ${todayIso()}</div>
       </div>
     `;
@@ -3592,9 +3739,50 @@
     $('repCategory').addEventListener('change', renderReport);
     $('repTag').addEventListener('change', renderReport);
     $('repPreset').addEventListener('change', applyReportPreset);
-    $('repIncludeTx').addEventListener('change', renderReport);
-    $('repIncludeNotes').addEventListener('change', renderReport);
-    $('repIncludeDonors').addEventListener('change', renderReport);
+    applyReportPrefsToUI();
+    ['repIncSummary', 'repIncRecon', 'repIncPending', 'repIncFunds', 'repIncBudget', 'repIncludeDonors', 'repIncludeTx', 'repIncludeNotes', 'repIncSigs'].forEach((id) => {
+      if ($(id)) $(id).addEventListener('change', () => { saveReportPrefs(); renderReport(); });
+    });
+    if ($('repStyleClassicBtn')) {
+      $('repStyleClassicBtn').addEventListener('click', () => {
+        reportStyle = 'classic';
+        applyReportPrefsToUI();
+        saveReportPrefs();
+        renderReport();
+      });
+    }
+    if ($('repStyleModernBtn')) {
+      $('repStyleModernBtn').addEventListener('click', () => {
+        reportStyle = 'modern';
+        applyReportPrefsToUI();
+        saveReportPrefs();
+        renderReport();
+      });
+    }
+    if ($('repPresetMinimalBtn')) {
+      $('repPresetMinimalBtn').addEventListener('click', () => {
+        $('repIncSummary').checked = true;
+        $('repIncRecon').checked = true;
+        $('repIncPending').checked = true;
+        $('repIncFunds').checked = false;
+        $('repIncBudget').checked = false;
+        $('repIncludeDonors').checked = false;
+        $('repIncludeTx').checked = false;
+        $('repIncludeNotes').checked = false;
+        $('repIncSigs').checked = true;
+        saveReportPrefs();
+        renderReport();
+      });
+    }
+    if ($('repPresetFullBtn')) {
+      $('repPresetFullBtn').addEventListener('click', () => {
+        ['repIncSummary', 'repIncRecon', 'repIncPending', 'repIncFunds', 'repIncBudget', 'repIncludeDonors', 'repIncludeTx', 'repIncludeNotes', 'repIncSigs'].forEach((id) => {
+          if ($(id)) $(id).checked = true;
+        });
+        saveReportPrefs();
+        renderReport();
+      });
+    }
     if ($('repResetBtn')) {
       $('repResetBtn').addEventListener('click', () => {
         $('repScope').value = '';
@@ -3603,9 +3791,9 @@
         $('repPreset').value = 'all';
         $('repFrom').value = '';
         $('repTo').value = '';
-        $('repIncludeTx').checked = true;
-        $('repIncludeNotes').checked = true;
-        $('repIncludeDonors').checked = false;
+        config.reportSections = { ...DEFAULT_REPORT_SECS };
+        applyReportPrefsToUI();
+        saveReportPrefs();
         renderReport();
       });
     }

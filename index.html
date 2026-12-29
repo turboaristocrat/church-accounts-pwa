@@ -364,27 +364,62 @@
               <input id="repTo" type="date" class="input" />
             </label>
           </div>
-          <div class="report-toggle-row">
-            <div class="toggle-group">
+          <div class="rep-sections-box">
+            <div class="rep-sec-head">
+              <span class="rep-sec-lbl" data-i18n="reportSectionsTitle">Choose What to Include</span>
+              <span class="rep-preset-btns">
+                <button id="repPresetMinimalBtn" type="button" class="inline-link-btn" data-i18n="presetMinimal">Simple</button>
+                <button id="repPresetFullBtn" type="button" class="inline-link-btn" data-i18n="presetFull">Select All</button>
+                <button id="repResetBtn" type="button" class="inline-link-btn" data-i18n="resetFilters">Reset</button>
+              </span>
+            </div>
+            <div class="rep-checks-grid">
               <label class="check-inline">
-                <input id="repIncludeTx" type="checkbox" checked />
-                <span data-i18n="includeTxList">Include itemized transaction list</span>
+                <input id="repIncSummary" type="checkbox" checked />
+                <span data-i18n="incSummaryOpt">Receipts & Payments</span>
               </label>
               <label class="check-inline">
-                <input id="repIncludeNotes" type="checkbox" checked />
-                <span data-i18n="includeNotesOpt">Include notes / item breakdown</span>
+                <input id="repIncRecon" type="checkbox" checked />
+                <span data-i18n="incReconOpt">Cash / Bank Balance</span>
+              </label>
+              <label class="check-inline">
+                <input id="repIncPending" type="checkbox" checked />
+                <span data-i18n="incPendingOpt">Pending Dues</span>
+              </label>
+              <label class="check-inline">
+                <input id="repIncFunds" type="checkbox" />
+                <span data-i18n="incFundsOpt">Fund Summary</span>
+              </label>
+              <label class="check-inline">
+                <input id="repIncBudget" type="checkbox" />
+                <span data-i18n="incBudgetOpt">Budget vs Actual</span>
               </label>
               <label class="check-inline">
                 <input id="repIncludeDonors" type="checkbox" />
-                <span data-i18n="includeDonorsOpt">Include donor list</span>
+                <span data-i18n="includeDonorsOpt">Donor List</span>
+              </label>
+              <label class="check-inline">
+                <input id="repIncludeTx" type="checkbox" checked />
+                <span data-i18n="includeTxList">Transactions List</span>
+              </label>
+              <label class="check-inline">
+                <input id="repIncludeNotes" type="checkbox" />
+                <span data-i18n="includeNotesOpt">Notes / Item Details</span>
+              </label>
+              <label class="check-inline">
+                <input id="repIncSigs" type="checkbox" checked />
+                <span data-i18n="incSigsOpt">Signatures</span>
               </label>
             </div>
-            <button id="repResetBtn" class="inline-link-btn" type="button" data-i18n="resetFilters">Reset filters</button>
           </div>
         </div>
       </details>
 
       <div class="report-actions no-print">
+        <div class="rep-style-toggle" role="group" aria-label="Report style">
+          <button id="repStyleClassicBtn" type="button" class="rep-style-btn active" data-i18n="styleClassic">Classic</button>
+          <button id="repStyleModernBtn" type="button" class="rep-style-btn" data-i18n="styleModern">Modern</button>
+        </div>
         <button id="printReportBtn" class="btn-primary" type="button">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           <span data-i18n="printPdf">Print / Save PDF</span>
