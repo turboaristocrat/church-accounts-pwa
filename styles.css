@@ -1237,6 +1237,7 @@ details.settle-acc[open] .settle-chev { transform: rotate(90deg); color: var(--t
 .settle-prev-grid small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-subtle); font-weight: 600; }
 .settle-prev-grid strong { display: block; font-size: 15px; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .settle-warn-line { font-size: 11px; color: var(--pend); font-weight: 600; text-align: center; margin-top: 6px; }
+.settle-info-line { font-size: 11px; color: var(--inc); font-weight: 600; text-align: center; margin-top: 6px; }
 
 /* Clickable Mode Cards & Balance Breakdown Modal */
 .mode-card-clickable { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }

@@ -852,10 +852,14 @@
         <button class="btn-close" data-close="settleModal" type="button">&times;</button>
       </div>
       <form id="settleForm" class="modal-body">
+        <div class="sub-toggle" style="margin-bottom:2px">
+          <button id="settleTypePay" class="sub-btn active" type="button" data-i18n="settleModePay">💵 Pay Back</button>
+          <button id="settleTypeDonate" class="sub-btn" type="button" data-i18n="settleModeDonate">🙏 Mark as Donation</button>
+        </div>
         <div id="settleTargetInfo" class="settle-target-box"></div>
         <div class="field">
           <div class="label-row">
-            <span data-i18n="payNowLbl">Amount to Pay Now (₹)</span>
+            <span id="settleAmountLbl" data-i18n="payNowLbl">Amount to Pay Now (₹)</span>
             <span class="settle-quick-chips">
               <button id="settleHalfBtn" type="button" class="q-chip" data-i18n="payHalfChip">Half</button>
               <button id="settleFullBtn" type="button" class="q-chip" data-i18n="payFullChip">Full</button>
@@ -865,9 +869,13 @@
         </div>
         <div id="settlePreviewStrip" class="settle-preview-strip"></div>
         <div class="tx-row-2">
-          <label class="field">
+          <label id="settleModeWrap" class="field">
             <span data-i18n="paidViaLbl">Paid Via</span>
             <select id="settleMode" class="input"></select>
+          </label>
+          <label id="settleDonateCatWrap" class="field hidden">
+            <span data-i18n="donateCatLbl">Income Category</span>
+            <select id="settleDonateCat" class="input"></select>
           </label>
           <label class="field">
             <span data-i18n="settleDateLbl">Payment Date</span>
@@ -878,7 +886,7 @@
           <span data-i18n="settleNoteLbl">Note (Optional)</span>
           <input id="settleNote" type="text" class="input" placeholder="e.g., Part 1, GPay ref..." />
         </label>
-        <p class="muted-note" data-i18n="partialSettleHint">If you pay less than the full amount, the remaining balance automatically stays Pending so all totals stay balanced.</p>
+        <p id="settleHintText" class="muted-note" data-i18n="partialSettleHint">If you pay less than the full amount, the remaining balance automatically stays Pending so all totals stay balanced.</p>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" data-close="settleModal" data-i18n="cancel">Cancel</button>
           <button id="confirmSettleBtn" type="submit" class="btn-primary" data-i18n="confirmSettleBtn">Confirm Payment</button>

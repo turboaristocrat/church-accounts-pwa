@@ -228,6 +228,12 @@
       settleDateLbl: 'Payment Date',
       settleNoteLbl: 'Note (Optional)',
       confirmSettleBtn: 'Confirm Payment',
+      settleModePay: '💵 Pay Back',
+      settleModeDonate: '🙏 Mark as Donation',
+      donateCatLbl: 'Income Category',
+      donateNowLbl: 'Amount to Mark as Donation (₹)',
+      confirmDonateBtn: 'Record Donation',
+      donateSettleHint: 'Records this amount as a Donation from the member while keeping Cash/GPay/Bank exact (₹0 change) and keeping the event expense accurate.',
       partialSettleHint: 'If you pay less than the full amount, the remaining balance automatically stays Pending so all totals stay balanced.',
       clear: 'Clear',
       spent: 'Spent',
@@ -508,6 +514,12 @@
       settleDateLbl: 'നൽകിയ തീയതി',
       settleNoteLbl: 'കുറിപ്പ് (ഐച്ഛികം)',
       confirmSettleBtn: 'പേയ്‌മെന്റ് ഉറപ്പാക്കുക',
+      settleModePay: '💵 തിരികെ നൽകുക',
+      settleModeDonate: '🙏 സംഭാവനയാക്കുക',
+      donateCatLbl: 'ഇൻകം കാറ്റഗറി',
+      donateNowLbl: 'സംഭാവനയായി മാറ്റേണ്ട തുക (₹)',
+      confirmDonateBtn: 'സംഭാവന രേഖപ്പെടുത്തുക',
+      donateSettleHint: 'ഈ തുക അംഗത്തിന്റെ സംഭാവനയായി (Donation) Donors ലിസ്റ്റിൽ ചേർക്കും — കയ്യിലുള്ള Cash/GPay മാറില്ല (₹0), ഇവന്റിന്റെ ചെലവും കൃത്യമായി നിലനിൽക്കും.',
       partialSettleHint: 'ഭാഗികമായി നൽകിയാൽ ബാക്കി തുക തനിയെ Pending ആയി തുടരും — എല്ലാ കണക്കുകളും കൃത്യമായി ടാലി ആയിരിക്കും.',
       clear: 'ക്ലിയർ',
       spent: 'ചെലവഴിച്ചത്',
@@ -684,6 +696,7 @@
   let activeFundDetailName = '';
   let fundDetailFilter = 'all';
   let settleContext = null;
+  let settleKind = 'pay';
   let budSelectedCats = [];
   let budAllCatsMode = false;
   let scanOnPick = false;
@@ -2348,7 +2361,13 @@
         const isPend = !isInc && tx.status === 'Pending';
         const meta = (!isInc && !isPend) ? parseReimbMeta(tx) : { hasStamp: false, isPartial: false, reimbDate: '' };
         const statusCls = isPend ? 'pending' : (isInc ? 'inc' : 'settled');
-        const statusLbl = isPend ? t('pending') : (isInc ? t('income') : (meta.isPartial ? `${t('settled')} (Partial)` : t('settled')));
+        const statusLbl = isPend
+          ? t('pending')
+          : (isInc
+            ? t('income')
+            : (meta.isDonation
+              ? (meta.isPartial ? 'Donated (Partial)' : 'Donated')
+              : (meta.isPartial ? `${t('settled')} (Partial)` : t('settled'))));
         return `
           <div class="settle-tx-row" data-tx-id="${esc(tx.id)}">
             <div class="settle-tx-main">
@@ -3322,13 +3341,16 @@
 
   function parseReimbMeta(tx) {
     const notes = String((tx && tx.notes) || '');
+    const mDonPart = notes.match(/Partial settlement as Donation:\s*[^\n]*?on\s+(\d{4}-\d{2}-\d{2})/i);
+    const mDonFull = notes.match(/Settled as Donation on\s+(\d{4}-\d{2}-\d{2})/i);
     const mPart = notes.match(/Partial reimbursement:\s*[^\n]*?on\s+(\d{4}-\d{2}-\d{2})/i);
     const mFull = notes.match(/Reimbursed on\s+(\d{4}-\d{2}-\d{2})/i);
     const mMode = notes.match(/paid shop via\s+([^;,)]+)[;,]\s*reimbursed via/i);
     return {
-      hasStamp: !!(mPart || mFull),
-      isPartial: !!mPart,
-      reimbDate: (mPart && mPart[1]) || (mFull && mFull[1]) || '',
+      hasStamp: !!(mDonPart || mDonFull || mPart || mFull),
+      isPartial: !!(mDonPart || mPart),
+      isDonation: !!(mDonPart || mDonFull),
+      reimbDate: (mDonPart && mDonPart[1]) || (mDonFull && mDonFull[1]) || (mPart && mPart[1]) || (mFull && mFull[1]) || '',
       origMode: mMode ? mMode[1].trim() : ''
     };
   }
@@ -3336,7 +3358,7 @@
   function stripReimbStamps(notes) {
     return stripClientTag(notes)
       .split(/\r?\n/)
-      .filter((line) => !/^\s*(?:Partial reimbursement:|Reimbursed on\s+\d{4}-\d{2}-\d{2})/i.test(line))
+      .filter((line) => !/^\s*(?:Partial reimbursement:|Reimbursed on\s+\d{4}-\d{2}-\d{2}|Partial settlement as Donation:|Settled as Donation on\s+\d{4}-\d{2}-\d{2})/i.test(line))
       .join('\n')
       .trim();
   }
@@ -3355,14 +3377,25 @@
         b.status === 'Pending' &&
         String(b.notes || '').indexOf(`Balance remaining from ${tx.id} (`) === 0
       );
+      // Check for any linked Donation Income row created by "Mark as Donation"
+      const linkedDon = state.transactions.find((d) =>
+        d.id !== tx.id &&
+        d.type === 'Income' &&
+        String(d.notes || '').indexOf(`Converted from pending reimbursement ${tx.id} `) === 0
+      );
 
-      if (linkedBal) {
-        const balAmt = round2(num(linkedBal.expense || linkedBal.amount));
+      if (linkedBal || linkedDon) {
+        const balAmt = linkedBal ? round2(num(linkedBal.expense || linkedBal.amount)) : 0;
         const mergedAmt = round2(paidAmt + balAmt);
-        const ok = confirm(
-          `Undo partial reimbursement of ${fmt(paidAmt)}?\n\nThis will merge it back with ${linkedBal.id} (${fmt(balAmt)}) into one Pending bill of ${fmt(mergedAmt)}.`
-        );
-        if (!ok) return;
+        const msgLines = [
+          meta.isDonation
+            ? `Undo Donation conversion of ${fmt(paidAmt)}?`
+            : `Undo partial reimbursement of ${fmt(paidAmt)}?`
+        ];
+        if (linkedDon) msgLines.push(`• Removes linked Donation entry ${linkedDon.id} (${fmt(num(linkedDon.income || linkedDon.amount))})`);
+        if (linkedBal) msgLines.push(`• Merges back with ${linkedBal.id} (${fmt(balAmt)}) into one Pending bill of ${fmt(mergedAmt)}`);
+        else msgLines.push(`• Marks ${tx.id} (${fmt(mergedAmt)}) as Pending again`);
+        if (!confirm(msgLines.join('\n'))) return;
 
         tx.expense = mergedAmt;
         tx.income = 0;
@@ -3370,16 +3403,19 @@
         if (meta.origMode) tx.paymentMode = meta.origMode;
         tx.notes = stripReimbStamps(tx.notes);
         tx.updatedAt = new Date().toISOString();
-        state.transactions = state.transactions.filter((x) => x.id !== linkedBal.id);
+        const delIds = [];
+        if (linkedBal) delIds.push(linkedBal.id);
+        if (linkedDon) delIds.push(linkedDon.id);
+        state.transactions = state.transactions.filter((x) => !delIds.includes(x.id));
         saveState();
         renderAll();
 
         const ops = [
           { action: 'updateTransaction', transaction: { ...tx } },
-          { action: 'deleteTransaction', id: linkedBal.id }
+          ...delIds.map((delId) => ({ action: 'deleteTransaction', id: delId }))
         ];
         if (!isLiveConfigured()) {
-          showToast(`Reverted to ${fmt(mergedAmt)} Pending ✓`, 3800);
+          showToast(`Undone ✓ Reverted to ${fmt(mergedAmt)} Pending`, 3800);
         } else if (!navigator.onLine) {
           ops.forEach(queueOutbox);
           showToast(t('queuedOffline'), 3800);
@@ -3400,7 +3436,7 @@
           if (!failed && lastData) applyRemoteData(lastData);
           updateSyncUI();
           renderAll();
-          if (!failed) showToast(`Undone ✓ Merged back to ${fmt(mergedAmt)} Pending`, 3800);
+          if (!failed) showToast(`Undone ✓ Reverted to ${fmt(mergedAmt)} Pending`, 3800);
         }
         return;
       }
@@ -3419,6 +3455,18 @@
   }
 
   const round2 = (v) => Math.round(num(v) * 100) / 100;
+
+  function setSettleKind(kind) {
+    settleKind = kind === 'donate' ? 'donate' : 'pay';
+    if ($('settleTypePay')) $('settleTypePay').classList.toggle('active', settleKind === 'pay');
+    if ($('settleTypeDonate')) $('settleTypeDonate').classList.toggle('active', settleKind === 'donate');
+    if ($('settleModeWrap')) $('settleModeWrap').classList.toggle('hidden', settleKind === 'donate');
+    if ($('settleDonateCatWrap')) $('settleDonateCatWrap').classList.toggle('hidden', settleKind !== 'donate');
+    if ($('settleAmountLbl')) $('settleAmountLbl').textContent = settleKind === 'donate' ? t('donateNowLbl') : t('payNowLbl');
+    if ($('confirmSettleBtn')) $('confirmSettleBtn').textContent = settleKind === 'donate' ? t('confirmDonateBtn') : t('confirmSettleBtn');
+    if ($('settleHintText')) $('settleHintText').textContent = settleKind === 'donate' ? t('donateSettleHint') : t('partialSettleHint');
+    updateSettlePreview();
+  }
 
   function openSettleModal(member, specificTxId = null) {
     requireEditAccess(() => {
@@ -3461,7 +3509,15 @@
       const defMode = pendingTxs[0].paymentMode || 'Cash';
       if (state.lists.paymentModes.includes(defMode)) modeSel.value = defMode;
 
-      updateSettlePreview();
+      const donCatSel = $('settleDonateCat');
+      if (donCatSel) {
+        const incCats = state.lists.incomeCategories.length ? state.lists.incomeCategories : ['Donation'];
+        donCatSel.innerHTML = incCats.map((c) => `<option value="${esc(c)}">${esc(term(c))}</option>`).join('');
+        const best = incCats.find((c) => /donat/i.test(c)) || incCats[0];
+        donCatSel.value = best;
+      }
+
+      setSettleKind('pay');
       $('settleModal').classList.remove('hidden');
       setTimeout(() => { $('settleAmount').focus(); $('settleAmount').select(); }, 80);
     });
@@ -3472,11 +3528,22 @@
     const payAmt = round2(num($('settleAmount').value));
     const max = settleContext.maxTotal;
     const rem = round2(max - payAmt);
+    const overWarn = payAmt > max + 0.009 ? `<div class="settle-warn-line">⚠️ Exceeds pending amount (${fmt(max)})</div>` : '';
+    if (settleKind === 'donate') {
+      $('settlePreviewStrip').innerHTML = `
+        <div class="settle-prev-grid">
+          <div><small>Marking as Donation</small><strong style="color:var(--inc)">${fmt(Math.max(0, payAmt))}</strong></div>
+          <div><small>Remaining due</small><strong style="color:${rem > 0 ? 'var(--pend)' : 'var(--inc)'}">${fmt(Math.max(0, rem))}</strong></div>
+        </div>
+        <div class="settle-info-line">Cash/GPay/Bank change: ₹0.00 (Balanced ✓)</div>
+        ${overWarn}
+      `;
+      return;
+    }
     const mode = $('settleMode').value || 'Cash';
     const m = computeMetrics();
     const avail = (m.byMode[mode] && m.byMode[mode].fundsInHand) || 0;
     const shortWarn = payAmt > avail && payAmt > 0 ? `<div class="settle-warn-line">⚠️ ${esc(term(mode))} balance is ${fmt(avail)}</div>` : '';
-    const overWarn = payAmt > max + 0.009 ? `<div class="settle-warn-line">⚠️ Exceeds pending amount (${fmt(max)})</div>` : '';
     $('settlePreviewStrip').innerHTML = `
       <div class="settle-prev-grid">
         <div><small>Paying now</small><strong style="color:var(--inc)">${fmt(Math.max(0, payAmt))}</strong></div>
@@ -3491,17 +3558,18 @@
     if (!settleContext) return;
     const payAmt = round2(num($('settleAmount').value));
     const max = settleContext.maxTotal;
-    if (payAmt <= 0) { showToast('Enter a valid amount to pay.'); return; }
+    if (payAmt <= 0) { showToast('Enter a valid amount.'); return; }
     if (payAmt > max + 0.009) { showToast(`Amount cannot exceed pending ${fmt(max)}.`); return; }
 
+    const isDonate = settleKind === 'donate';
     const mode = $('settleMode').value || 'Cash';
+    const donateCat = ($('settleDonateCat') && $('settleDonateCat').value) || 'Donation';
     const settleDate = $('settleDate').value || todayIso();
     const noteExtra = $('settleNote').value.trim();
 
     const btn = $('confirmSettleBtn');
     btn.disabled = true;
     try {
-      const mLow = String(settleContext.member || '').trim().toLowerCase();
       const pendingTxs = state.transactions
         .filter((tx) => settleContext.txIds.includes(tx.id) && tx.status === 'Pending')
         .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id || '').localeCompare(String(b.id || '')));
@@ -3516,10 +3584,75 @@
         const origAmt = round2(num(tx.expense || tx.amount));
         if (origAmt <= 0) continue;
         const cleanOrigNote = stripClientTag(tx.notes);
+        const origDesc = String(tx.description || '').trim() || (tx.category || 'Expense');
+        const origMode = tx.paymentMode || 'Cash';
+        const isFull = leftToPay + 0.009 >= origAmt;
+        const appliedAmt = isFull ? origAmt : round2(leftToPay);
+        const remPart = isFull ? 0 : round2(origAmt - appliedAmt);
 
-        if (leftToPay + 0.009 >= origAmt) {
-          // Fully settle this transaction
-          const origMode = tx.paymentMode || 'Cash';
+        if (isDonate) {
+          tx.expense = appliedAmt;
+          tx.income = 0;
+          tx.status = 'Settled';
+          const donStamp = isFull
+            ? `Settled as Donation on ${settleDate}${noteExtra ? ' — ' + noteExtra : ''}`
+            : `Partial settlement as Donation: ${fmt(appliedAmt)} of ${fmt(origAmt)} on ${settleDate}${noteExtra ? ' (' + noteExtra + ')' : ''}`;
+          tx.notes = cleanOrigNote ? `${cleanOrigNote}\n${donStamp}` : donStamp;
+          tx.updatedAt = new Date().toISOString();
+          syncOps.push({ action: 'updateTransaction', transaction: { ...tx } });
+
+          const donTx = {
+            id: nextId('TXN-', state.transactions, 4),
+            clientId: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            date: settleDate,
+            type: 'Income',
+            event: tx.event || 'General Fund',
+            category: donateCat,
+            description: `Donation (${origDesc})`,
+            tags: tx.tags || '',
+            paidBy: tx.paidBy || settleContext.member,
+            paymentMode: origMode,
+            income: appliedAmt,
+            expense: 0,
+            billRef: tx.billRef || '',
+            billPhotoUrl: '',
+            status: 'Settled',
+            notes: `Converted from pending reimbursement ${tx.id} on ${settleDate}${noteExtra ? ' — ' + noteExtra : ''}`,
+            updatedAt: new Date().toISOString()
+          };
+          state.transactions.push(donTx);
+          syncOps.push({ action: 'addTransaction', transaction: { ...donTx } });
+
+          if (!isFull) {
+            const balTx = {
+              id: nextId('TXN-', state.transactions, 4),
+              clientId: 'c_' + Date.now() + '_b' + Math.random().toString(36).slice(2, 6),
+              date: tx.date || settleDate,
+              type: 'Expense',
+              event: tx.event || 'General Fund',
+              category: tx.category || 'Other Expense',
+              description: origDesc.includes('(Balance)') ? origDesc : `${origDesc} (Balance)`,
+              tags: tx.tags || '',
+              paidBy: tx.paidBy || settleContext.member,
+              paymentMode: origMode,
+              income: 0,
+              expense: remPart,
+              billRef: tx.billRef || '',
+              billPhotoUrl: tx.billPhotoUrl || '',
+              status: 'Pending',
+              notes: `Balance remaining from ${tx.id} (${fmt(appliedAmt)} marked as Donation on ${settleDate})`,
+              updatedAt: new Date().toISOString()
+            };
+            state.transactions.push(balTx);
+            syncOps.push({ action: 'addTransaction', transaction: { ...balTx } });
+            splitCount++;
+          }
+          leftToPay = isFull ? round2(leftToPay - origAmt) : 0;
+          settledCount++;
+          continue;
+        }
+
+        if (isFull) {
           const modeChanged = origMode.toLowerCase() !== mode.toLowerCase();
           tx.status = 'Settled';
           tx.paymentMode = mode;
@@ -3534,21 +3667,15 @@
           leftToPay = round2(leftToPay - origAmt);
           settledCount++;
         } else {
-          // Partial settle: split into Paid (Settled) + Remaining Balance (Pending)
-          const paidPart = round2(leftToPay);
-          const remPart = round2(origAmt - paidPart);
-          const origDesc = String(tx.description || '').trim() || (tx.category || 'Expense');
-          const origMode = tx.paymentMode || 'Cash';
           const modeChanged = origMode.toLowerCase() !== mode.toLowerCase();
-
-          tx.expense = paidPart;
+          tx.expense = appliedAmt;
           tx.income = 0;
           tx.status = 'Settled';
           tx.paymentMode = mode;
           const extraBits = [];
           if (modeChanged) extraBits.push(`paid shop via ${origMode}, reimbursed via ${mode}`);
           if (noteExtra) extraBits.push(noteExtra);
-          const paidNote = `Partial reimbursement: ${fmt(paidPart)} of ${fmt(origAmt)} on ${settleDate}${extraBits.length ? ' (' + extraBits.join('; ') + ')' : ''}`;
+          const paidNote = `Partial reimbursement: ${fmt(appliedAmt)} of ${fmt(origAmt)} on ${settleDate}${extraBits.length ? ' (' + extraBits.join('; ') + ')' : ''}`;
           tx.notes = cleanOrigNote ? `${cleanOrigNote}\n${paidNote}` : paidNote;
           tx.updatedAt = new Date().toISOString();
           syncOps.push({ action: 'updateTransaction', transaction: { ...tx } });
@@ -3569,7 +3696,7 @@
             billRef: tx.billRef || '',
             billPhotoUrl: tx.billPhotoUrl || '',
             status: 'Pending',
-            notes: `Balance remaining from ${tx.id} (${fmt(paidPart)} of ${fmt(origAmt)} reimbursed on ${settleDate})`,
+            notes: `Balance remaining from ${tx.id} (${fmt(appliedAmt)} of ${fmt(origAmt)} reimbursed on ${settleDate})`,
             updatedAt: new Date().toISOString()
           };
           state.transactions.push(balTx);
@@ -3583,9 +3710,9 @@
       $('settleModal').classList.add('hidden');
       renderAll();
 
-      const msg = splitCount
-        ? `Reimbursed ${fmt(payAmt)} ✓ (${fmt(round2(max - payAmt))} still Pending)`
-        : `Settled ${fmt(payAmt)} (${settledCount} bill${settledCount > 1 ? 's' : ''}) ✓`;
+      const msg = isDonate
+        ? (splitCount ? `Marked ${fmt(payAmt)} as Donation ✓ (${fmt(round2(max - payAmt))} still Pending)` : `Marked ${fmt(payAmt)} as Donation ✓`)
+        : (splitCount ? `Reimbursed ${fmt(payAmt)} ✓ (${fmt(round2(max - payAmt))} still Pending)` : `Settled ${fmt(payAmt)} (${settledCount} bill${settledCount > 1 ? 's' : ''}) ✓`);
 
       if (!isLiveConfigured()) {
         showToast(msg, 3800);
@@ -3963,6 +4090,8 @@
     if ($('allocateCashBtn')) $('allocateCashBtn').addEventListener('click', openAllocateModal);
     if ($('allocateForm')) $('allocateForm').addEventListener('submit', handleSaveAllocation);
     if ($('settleForm')) $('settleForm').addEventListener('submit', handleConfirmSettle);
+    if ($('settleTypePay')) $('settleTypePay').addEventListener('click', () => setSettleKind('pay'));
+    if ($('settleTypeDonate')) $('settleTypeDonate').addEventListener('click', () => setSettleKind('donate'));
     if ($('settleAmount')) $('settleAmount').addEventListener('input', updateSettlePreview);
     if ($('settleMode')) $('settleMode').addEventListener('change', updateSettlePreview);
     if ($('settleFullBtn')) $('settleFullBtn').addEventListener('click', () => {
