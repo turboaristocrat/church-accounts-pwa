@@ -285,11 +285,11 @@
     <!-- TAB 4: DONORS & SETTLEMENTS -->
     <section id="tab-settlements" class="tab-panel no-print">
       <div class="sub-toggle">
-        <button id="subTabDues" class="sub-btn active" type="button" data-i18n="subReimburse">Reimbursements (Dues)</button>
-        <button id="subTabDonors" class="sub-btn" type="button" data-i18n="subDonors">Donors & Contributions</button>
+        <button id="subTabDonors" class="sub-btn active" type="button" data-i18n="subDonors">Donors & Contributions</button>
+        <button id="subTabDues" class="sub-btn" type="button" data-i18n="subReimburse">Reimbursements (Dues)</button>
       </div>
 
-      <div id="duesPane">
+      <div id="duesPane" class="hidden">
         <div class="card highlight-amber">
           <div class="settle-summary-row">
             <div>
@@ -302,7 +302,7 @@
         <div id="settlementsList" class="settlement-list"></div>
       </div>
 
-      <div id="donorsPane" class="hidden">
+      <div id="donorsPane">
         <div class="card highlight-green">
           <div class="settle-summary-row">
             <div>
