@@ -697,6 +697,7 @@
   let fundDetailFilter = 'all';
   let settleContext = null;
   let settleKind = 'pay';
+  let duesFilter = 'all';
   let budSelectedCats = [];
   let budAllCatsMode = false;
   let scanOnPick = false;
@@ -2319,125 +2320,185 @@
     bindTxClicks($('fdTxList'));
   }
 
+  function personInitials(name) {
+    const clean = String(name || '').replace(/[()]/g, '').trim();
+    if (!clean) return '?';
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
   function renderSettlements(m) {
     $('settleTotalPending').textContent = fmt(m.pendingExpense);
-    const members = Object.values(m.byMember).sort((a, b) => b.pending - a.pending || b.spent - a.spent);
+    const allMembers = Object.values(m.byMember).sort((a, b) => b.pending - a.pending || b.spent - a.spent);
+    const pendCountMembers = allMembers.filter((x) => x.pending > 0).length;
+    const clearCountMembers = allMembers.length - pendCountMembers;
+
+    if ($('duesToolbar')) {
+      $('duesToolbar').innerHTML = allMembers.length ? `
+        <div class="fd-pills-row">
+          <button type="button" class="fd-pill ${duesFilter === 'all' ? 'active' : ''}" data-dues-filter="all">${esc(t('allFilter'))} <span>${allMembers.length}</span></button>
+          <button type="button" class="fd-pill ${duesFilter === 'pending' ? 'active' : ''}" data-dues-filter="pending">${esc(t('pending'))} <span>${pendCountMembers}</span></button>
+          <button type="button" class="fd-pill ${duesFilter === 'cleared' ? 'active' : ''}" data-dues-filter="cleared">${esc(t('clear'))} <span>${clearCountMembers}</span></button>
+        </div>
+        <button type="button" class="inline-link-btn people-toggle-all" id="duesToggleAllBtn">Expand all</button>
+      ` : '';
+      $('duesToolbar').querySelectorAll('[data-dues-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          duesFilter = btn.getAttribute('data-dues-filter');
+          renderSettlements(computeMetrics());
+        });
+      });
+      const tBtn = $('duesToggleAllBtn');
+      if (tBtn) {
+        tBtn.addEventListener('click', () => {
+          const cards = [...$('settlementsList').querySelectorAll('details.pcard')];
+          const anyClosed = cards.some((d) => !d.open);
+          cards.forEach((d) => { d.open = anyClosed; });
+          tBtn.textContent = anyClosed ? 'Collapse all' : 'Expand all';
+        });
+      }
+    }
+
+    const members = allMembers.filter((mb) => {
+      if (duesFilter === 'pending') return mb.pending > 0;
+      if (duesFilter === 'cleared') return mb.pending <= 0;
+      return true;
+    });
+
     if (!members.length) {
       $('settlementsList').innerHTML = `<div class="empty-state"><div class="empty-icon">🤝</div><p>${esc(t('emptySettle'))}</p></div>`;
-      return;
-    }
-    $('settlementsList').innerHTML = members.map((mb) => {
-      const mNameLow = String(mb.name || '').trim().toLowerCase();
-      const memberTxs = state.transactions
-        .filter((tx) => !isTransferTx(tx) && String(tx.paidBy || '').trim().toLowerCase() === mNameLow)
-        .sort((a, b) => {
-          const ap = a.type === 'Expense' && a.status === 'Pending' ? 0 : 1;
-          const bp = b.type === 'Expense' && b.status === 'Pending' ? 0 : 1;
-          if (ap !== bp) return ap - bp;
-          return String(b.date || '').localeCompare(String(a.date || ''));
-        });
-      const pendingCount = memberTxs.filter((tx) => tx.type === 'Expense' && tx.status === 'Pending').length;
-      const autoOpen = mb.pending > 0 ? 'open' : '';
+    } else {
+      $('settlementsList').innerHTML = members.map((mb) => {
+        const mNameLow = String(mb.name || '').trim().toLowerCase();
+        const memberTxs = state.transactions
+          .filter((tx) => !isTransferTx(tx) && String(tx.paidBy || '').trim().toLowerCase() === mNameLow)
+          .sort((a, b) => {
+            const ap = a.type === 'Expense' && a.status === 'Pending' ? 0 : 1;
+            const bp = b.type === 'Expense' && b.status === 'Pending' ? 0 : 1;
+            if (ap !== bp) return ap - bp;
+            return String(b.date || '').localeCompare(String(a.date || ''));
+          });
 
-      // Detect most recent reimbursement (prioritize explicit reimbursement stamps, fallback to latest settled expense)
-      const settledExps = memberTxs.filter((tx) => tx.type === 'Expense' && tx.status !== 'Pending');
-      const reimbRecords = settledExps.map((tx) => {
-        const meta = parseReimbMeta(tx);
-        return {
-          tx,
-          amt: num(tx.expense || tx.amount),
-          date: meta.reimbDate || tx.date || '',
-          sortKey: (meta.hasStamp ? '1_' : '0_') + (tx.updatedAt || meta.reimbDate || tx.date || ''),
-          isPartial: meta.isPartial,
-          hasStamp: meta.hasStamp,
-          mode: tx.paymentMode || 'Cash'
-        };
-      }).sort((a, b) => String(b.sortKey).localeCompare(String(a.sortKey)));
-      const lastReimb = reimbRecords.find((r) => r.hasStamp) || null;
+        const settledExps = memberTxs.filter((tx) => tx.type === 'Expense' && tx.status !== 'Pending');
+        const reimbRecords = settledExps.map((tx) => {
+          const meta = parseReimbMeta(tx);
+          return {
+            tx,
+            amt: num(tx.expense || tx.amount),
+            date: meta.reimbDate || tx.date || '',
+            sortKey: (meta.hasStamp ? '1_' : '0_') + (tx.updatedAt || meta.reimbDate || tx.date || ''),
+            isPartial: meta.isPartial,
+            isDonation: meta.isDonation,
+            hasStamp: meta.hasStamp,
+            mode: tx.paymentMode || 'Cash'
+          };
+        }).sort((a, b) => String(b.sortKey).localeCompare(String(a.sortKey)));
+        const lastReimb = reimbRecords.find((r) => r.hasStamp) || null;
+        const hasDue = mb.pending > 0;
 
-      const txRowsHtml = memberTxs.map((tx) => {
-        const isInc = tx.type === 'Income';
-        const amt = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
-        const isPend = !isInc && tx.status === 'Pending';
-        const meta = (!isInc && !isPend) ? parseReimbMeta(tx) : { hasStamp: false, isPartial: false, reimbDate: '' };
-        const statusCls = isPend ? 'pending' : (isInc ? 'inc' : 'settled');
-        const statusLbl = isPend
-          ? t('pending')
-          : (isInc
-            ? t('income')
-            : (meta.isDonation
-              ? (meta.isPartial ? 'Donated (Partial)' : 'Donated')
-              : (meta.isPartial ? `${t('settled')} (Partial)` : t('settled'))));
-        return `
-          <div class="settle-tx-row" data-tx-id="${esc(tx.id)}">
-            <div class="settle-tx-main">
-              <div class="settle-tx-title">${esc(tx.description || term(tx.category) || '—')}</div>
-              <div class="settle-tx-meta">
-                <span>${esc(tx.date || '—')}</span>
-                <span>• ${esc(term(tx.category))}</span>
-                ${!isInc ? `<span>• ${esc(term(tx.paymentMode || 'Cash'))}</span>` : ''}
-                <span class="settle-st-pill ${statusCls}">${esc(statusLbl)}</span>
-                ${meta.hasStamp && meta.reimbDate ? `<span class="settle-reimb-date">Paid ${esc(meta.reimbDate)}</span>` : ''}
-                ${tx.billPhotoUrl ? `<span class="settle-bill-dot">📎</span>` : ''}
+        const txRowsHtml = memberTxs.map((tx) => {
+          const isInc = tx.type === 'Income';
+          const amt = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
+          const isPend = !isInc && tx.status === 'Pending';
+          const meta = (!isInc && !isPend) ? parseReimbMeta(tx) : { hasStamp: false, isPartial: false, isDonation: false, reimbDate: '' };
+          const statusCls = isPend ? 'pending' : (meta.isDonation ? 'donated' : (isInc ? 'inc' : 'settled'));
+          const statusLbl = isPend
+            ? t('pending')
+            : (isInc
+              ? t('income')
+              : (meta.isDonation
+                ? (meta.isPartial ? 'Donated (Partial)' : 'Donated')
+                : (meta.isPartial ? `${t('settled')} (Partial)` : t('settled'))));
+          return `
+            <div class="pcard-tx-row" data-tx-id="${esc(tx.id)}">
+              <div class="pcard-tx-main">
+                <div class="pcard-tx-title">${esc(tx.description || term(tx.category) || '—')}</div>
+                <div class="pcard-tx-meta">
+                  <span>${esc(tx.date || '—')}</span>
+                  <span>• ${esc(term(tx.category))}</span>
+                  ${!isInc ? `<span>• ${esc(term(tx.paymentMode || 'Cash'))}</span>` : ''}
+                  <span class="settle-st-pill ${statusCls}">${esc(statusLbl)}</span>
+                  ${meta.hasStamp && meta.reimbDate ? `<span class="settle-reimb-date">${meta.isDonation ? 'Donated' : 'Paid'} ${esc(meta.reimbDate)}</span>` : ''}
+                  ${tx.billPhotoUrl ? `<span class="settle-bill-dot">📎</span>` : ''}
+                </div>
+              </div>
+              <div class="pcard-tx-right">
+                <span class="pcard-tx-amt ${isInc ? 'inc-color' : ''}">${isInc ? '+' : ''}${fmt(amt)}</span>
+                ${isPend ? `<button type="button" class="btn-mini-settle" data-settle-id="${esc(tx.id)}" data-settle-owner="${esc(mb.name)}">✓ Settle</button>` : ''}
+                ${!isInc && !isPend ? `<button type="button" class="btn-mini-undo" data-undo-settle="${esc(tx.id)}" title="Undo / reverse">↩ Undo</button>` : ''}
+                <span class="settle-row-chev">›</span>
               </div>
             </div>
-            <div class="settle-tx-right">
-              <span class="settle-tx-amt ${isInc ? 'inc-color' : ''}">${isInc ? '+' : ''}${fmt(amt)}</span>
-              ${isPend ? `<button type="button" class="btn-mini-settle" data-settle-id="${esc(tx.id)}" data-settle-owner="${esc(mb.name)}">✓ Settle</button>` : ''}
-              ${!isInc && !isPend ? `<button type="button" class="btn-mini-undo" data-undo-settle="${esc(tx.id)}" title="Undo / reverse reimbursement">↩ Undo</button>` : ''}
-              <span class="settle-row-chev">›</span>
+          `;
+        }).join('');
+
+        return `
+          <details class="pcard ${hasDue ? 'due' : 'clear'}">
+            <summary class="pcard-head">
+              <div class="pcard-top">
+                <div class="pcard-id">
+                  <div class="pcard-avatar ${hasDue ? 'due' : 'clear'}">${esc(personInitials(mb.name))}</div>
+                  <div class="pcard-title-wrap">
+                    <div class="pcard-name">${esc(mb.name)}</div>
+                    <div class="pcard-sub">${memberTxs.length} ${memberTxs.length === 1 ? 'entry' : 'entries'}${lastReimb ? ` • Last ${lastReimb.isDonation ? 'donated' : 'paid'}: <strong>${fmt(lastReimb.amt)}</strong>${lastReimb.date ? ` (${esc(lastReimb.date)})` : ''}` : ''}</div>
+                  </div>
+                </div>
+                <div class="pcard-amt-col">
+                  ${hasDue
+                    ? `<small class="pcard-amt-lbl due">DUE</small><strong class="pcard-amt due">${fmt(mb.pending)}</strong>`
+                    : `<span class="settle-clear">${esc(t('clear'))} ✓</span>`}
+                </div>
+                <span class="pcard-chev">▾</span>
+              </div>
+              <div class="pcard-stats-bar">
+                <div class="pcard-stats">
+                  <span><small>${esc(t('spent'))}</small><strong>${fmt(mb.spent)}</strong></span>
+                  <span><small>${esc(t('settled'))}</small><strong style="color:var(--inc)">${fmt(mb.settled)}</strong></span>
+                  ${mb.given > 0 ? `<span><small>${esc(t('contributed'))}</small><strong style="color:var(--inc)">${fmt(mb.given)}</strong></span>` : ''}
+                </div>
+                ${hasDue ? `<button class="btn-sm pcard-act-btn" type="button" data-settle-member="${esc(mb.name)}">${esc(t('markSettled'))}</button>` : ''}
+              </div>
+            </summary>
+            <div class="pcard-body">
+              <div class="pcard-body-head">
+                <span>Transactions (${memberTxs.length})</span>
+                <span class="pcard-body-hint">Tap any row to view / edit</span>
+              </div>
+              ${txRowsHtml}
             </div>
-          </div>
+          </details>
         `;
       }).join('');
 
-      return `
-        <details class="settle-card settle-acc ${mb.pending > 0 ? 'has-due' : ''}" ${autoOpen}>
-          <summary class="settle-acc-head">
-            <div class="settle-head-left">
-              <span class="settle-chev">▸</span>
-              <div>
-                <div class="settle-name">${esc(mb.name)} <span class="settle-count-pill">${memberTxs.length}</span></div>
-                <div class="settle-nums">${esc(t('spent'))}: <strong>${fmt(mb.spent)}</strong> • ${esc(t('settled'))}: <strong>${fmt(mb.settled)}</strong>${mb.given > 0 ? ` • ${esc(t('contributed'))}: <strong>${fmt(mb.given)}</strong>` : ''}</div>
-                ${lastReimb ? `<div class="settle-last-line">Last reimbursed: <strong>${fmt(lastReimb.amt)}</strong> • ${esc(term(lastReimb.mode))}${lastReimb.date ? ` • ${esc(lastReimb.date)}` : ''}${lastReimb.isPartial ? ' (Partial)' : ''}</div>` : ''}
-              </div>
-            </div>
-            <div class="settle-head-right">
-              ${mb.pending > 0 ? `<div class="settle-due-amt">${fmt(mb.pending)}</div><button class="btn-sm" type="button" data-settle-member="${esc(mb.name)}">${esc(t('markSettled'))}</button>` : `<span class="settle-clear">${esc(t('clear'))} ✓</span>`}
-            </div>
-          </summary>
-          <div class="settle-tx-list">${txRowsHtml}</div>
-        </details>
-      `;
-    }).join('');
-
-    $('settlementsList').querySelectorAll('[data-settle-member]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openSettleModal(btn.getAttribute('data-settle-member'));
+      $('settlementsList').querySelectorAll('[data-settle-member]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openSettleModal(btn.getAttribute('data-settle-member'));
+        });
       });
-    });
-    $('settlementsList').querySelectorAll('[data-settle-id]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openSettleModal(btn.getAttribute('data-settle-owner'), btn.getAttribute('data-settle-id'));
+      $('settlementsList').querySelectorAll('[data-settle-id]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          openSettleModal(btn.getAttribute('data-settle-owner'), btn.getAttribute('data-settle-id'));
+        });
       });
-    });
-    $('settlementsList').querySelectorAll('[data-undo-settle]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        handleUndoReimbursement(btn.getAttribute('data-undo-settle'));
+      $('settlementsList').querySelectorAll('[data-undo-settle]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          handleUndoReimbursement(btn.getAttribute('data-undo-settle'));
+        });
       });
-    });
-    $('settlementsList').querySelectorAll('.settle-tx-row').forEach((row) => {
-      row.addEventListener('click', () => {
-        const tx = state.transactions.find((x) => x.id === row.getAttribute('data-tx-id'));
-        if (tx) openTxDetailModal(tx);
+      $('settlementsList').querySelectorAll('.pcard-tx-row').forEach((row) => {
+        row.addEventListener('click', () => {
+          const tx = state.transactions.find((x) => x.id === row.getAttribute('data-tx-id'));
+          if (tx) openTxDetailModal(tx);
+        });
       });
-    });
+    }
 
     // Donors & Contributions pane (derived from Income transactions with Paid By / Donor name)
     const donorsMap = {};
@@ -2463,6 +2524,23 @@
     const donors = Object.values(donorsMap).sort((a, b) => b.total - a.total);
     if ($('donorsTotalAmt')) $('donorsTotalAmt').textContent = fmt(totalDonated);
     if ($('donorsCountSub')) $('donorsCountSub').textContent = `${donors.length} ${t('donorsCountSuffix')}`;
+
+    if ($('donorsToolbar')) {
+      $('donorsToolbar').innerHTML = donors.length ? `
+        <span class="muted-note" style="font-weight:600">${donors.length} ${esc(t('donorsCountSuffix'))}</span>
+        <button type="button" class="inline-link-btn people-toggle-all" id="donorsToggleAllBtn">Expand all</button>
+      ` : '';
+      const dtBtn = $('donorsToggleAllBtn');
+      if (dtBtn) {
+        dtBtn.addEventListener('click', () => {
+          const cards = [...$('donorsList').querySelectorAll('details.pcard')];
+          const anyClosed = cards.some((d) => !d.open);
+          cards.forEach((d) => { d.open = anyClosed; });
+          dtBtn.textContent = anyClosed ? 'Collapse all' : 'Expand all';
+        });
+      }
+    }
+
     if ($('donorsList')) {
       $('donorsList').innerHTML = !donors.length
         ? `<div class="empty-state"><div class="empty-icon">🙏</div><p>${esc(t('emptyDonors'))}</p></div>`
@@ -2470,37 +2548,57 @@
           const dRows = d.txs
             .slice()
             .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
-            .map((tx) => `
-              <div class="settle-tx-row" data-tx-id="${esc(tx.id)}">
-                <div class="settle-tx-main">
-                  <div class="settle-tx-title">${esc(tx.description || term(tx.category) || '—')}</div>
-                  <div class="settle-tx-meta"><span>${esc(tx.date || '—')}</span><span>• ${esc(term(tx.event || 'General Fund'))}</span><span>• ${esc(term(tx.category))}</span></div>
-                </div>
-                <div class="settle-tx-right">
-                  <span class="settle-tx-amt inc-color">+${fmt(num(tx.income || tx.amount))}</span>
-                  <span class="settle-row-chev">›</span>
-                </div>
-              </div>
-            `).join('');
-          return `
-            <details class="settle-card settle-acc">
-              <summary class="settle-acc-head">
-                <div class="settle-head-left">
-                  <span class="settle-chev">▸</span>
-                  <div>
-                    <div class="settle-name">${esc(d.name)} <span class="settle-count-pill">${d.count}</span></div>
-                    <div class="settle-nums">${[...d.cats].map(term).map(esc).join(', ')} • ${[...d.events].map(term).map(esc).join(', ')} (${d.count} ${esc(t('contributionsWord'))})</div>
+            .map((tx) => {
+              const isFromReimb = String(tx.notes || '').includes('Converted from pending reimbursement');
+              return `
+                <div class="pcard-tx-row" data-tx-id="${esc(tx.id)}">
+                  <div class="pcard-tx-main">
+                    <div class="pcard-tx-title">${esc(tx.description || term(tx.category) || '—')}</div>
+                    <div class="pcard-tx-meta">
+                      <span>${esc(tx.date || '—')}</span>
+                      <span>• ${esc(term(tx.event || 'General Fund'))}</span>
+                      <span class="settle-st-pill ${isFromReimb ? 'donated' : 'inc'}">${esc(term(tx.category))}</span>
+                    </div>
+                  </div>
+                  <div class="pcard-tx-right">
+                    <span class="pcard-tx-amt inc-color">+${fmt(num(tx.income || tx.amount))}</span>
+                    <span class="settle-row-chev">›</span>
                   </div>
                 </div>
-                <div class="settle-head-right">
-                  <div class="settle-due-amt inc-color">${fmt(d.total)}</div>
+              `;
+            }).join('');
+          const catSummary = [...d.cats].map(term).map(esc).join(', ');
+          const evSummary = [...d.events].map(term).map(esc).join(', ');
+          return `
+            <details class="pcard donor">
+              <summary class="pcard-head">
+                <div class="pcard-top">
+                  <div class="pcard-id">
+                    <div class="pcard-avatar donor">${esc(personInitials(d.name))}</div>
+                    <div class="pcard-title-wrap">
+                      <div class="pcard-name">${esc(d.name)}</div>
+                      <div class="pcard-sub">${d.count} ${esc(t('contributionsWord'))} • ${catSummary}</div>
+                    </div>
+                  </div>
+                  <div class="pcard-amt-col">
+                    <small class="pcard-amt-lbl donor">GIVEN</small>
+                    <strong class="pcard-amt donor">${fmt(d.total)}</strong>
+                  </div>
+                  <span class="pcard-chev">▾</span>
                 </div>
+                <div class="pcard-tags-line">${[...d.events].map((ev) => `<span class="fund-mini-pill">${esc(term(ev))}</span>`).join('')}</div>
               </summary>
-              <div class="settle-tx-list">${dRows}</div>
+              <div class="pcard-body">
+                <div class="pcard-body-head">
+                  <span>Contributions (${d.count})</span>
+                  <span class="pcard-body-hint">Tap any row to view / edit</span>
+                </div>
+                ${dRows}
+              </div>
             </details>
           `;
         }).join('');
-      $('donorsList').querySelectorAll('.settle-tx-row').forEach((row) => {
+      $('donorsList').querySelectorAll('.pcard-tx-row').forEach((row) => {
         row.addEventListener('click', () => {
           const tx = state.transactions.find((x) => x.id === row.getAttribute('data-tx-id'));
           if (tx) openTxDetailModal(tx);
