@@ -1331,66 +1331,172 @@
     });
   }
 
+  function cleanQtyLabel(raw) {
+    return String(raw || '')
+      .trim()
+      .replace(/(\d+)\.0+(?=\s|$|[a-zA-Z])/g, '$1')
+      .replace(/(\d+\.\d*?[1-9])0+(?=\s|$|[a-zA-Z])/g, '$1')
+      .replace(/[₹]\s*([\d,]+(?:\.\d+)?)/g, (_, n) => {
+        const val = parseFloat(n.replace(/,/g, ''));
+        return Number.isFinite(val) ? fmt(val) : _;
+      });
+  }
+
+  function parseReceiptNote(notes) {
+    const cleaned = stripClientTag(notes);
+    if (!cleaned) return { items: [], plainLines: [], itemsSum: 0, cleaned: '' };
+    const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const items = [];
+    const plainLines = [];
+    let itemsSum = 0;
+
+    for (const line of lines) {
+      const m = line.match(/^(.+?)\s*(?:\(([^)]*)\))?\s*=\s*[₹$€£]?\s*(-?[\d,]+(?:\.\d+)?)$/);
+      if (m) {
+        const name = m[1].trim();
+        const meta = m[2] ? cleanQtyLabel(m[2]) : '';
+        const amt = parseFloat(m[3].replace(/,/g, ''));
+        if (name && Number.isFinite(amt)) {
+          items.push({ name, meta, amount: amt });
+          itemsSum += amt;
+          continue;
+        }
+      }
+      plainLines.push(line);
+    }
+    return { items, plainLines, itemsSum, cleaned };
+  }
+
   function openTxDetailModal(tx) {
     if (!tx) return;
     activeDetailTxId = tx.id;
     const isTr = isTransferTx(tx);
     const isInc = tx.type === 'Income';
     const amount = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
-    const sign = isTr ? '⇄ ' : (isInc ? '+' : '-');
+    const sign = isTr ? '⇄ ' : (isInc ? '+' : '−');
     const heroCls = isTr ? 'transfer' : (isInc ? 'inc' : 'exp');
     const typeLbl = isTr ? t('internalTransferBadge') : (isInc ? t('income') : t('expense'));
-    const statusLbl = tx.status ? term(tx.status) : '—';
-    const tagList = splitTags(tx.tags);
+    const statusLbl = tx.status ? term(tx.status) : '';
+    const tagList = splitTags(tx.tags).filter((tg) => !(isTr && tg === 'Internal Transfer'));
     const dFormatted = tx.date ? new Date(tx.date + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+    const parsedNote = parseReceiptNote(tx.notes);
 
-    const row = (label, value, extraCls = '') => `
-      <div class="txd-field ${extraCls}">
+    const metaCell = (label, value, spanFull = false) => `
+      <div class="txd-field ${spanFull ? 'span-2' : ''}">
         <span class="txd-lbl">${esc(label)}</span>
         <span class="txd-val">${value}</span>
       </div>`;
 
+    const metaItems = [
+      { lbl: t('category'), val: esc(term(tx.category) || '—') },
+      { lbl: t('event'), val: esc(term(tx.event) || '—') }
+    ];
+    if (tx.paidBy || !isTr) metaItems.push({ lbl: t('paidBy'), val: esc(tx.paidBy || '—') });
+    if (tx.billRef || !isTr) metaItems.push({ lbl: t('billRef'), val: tx.billRef ? `<span class="txd-mono">${esc(tx.billRef)}</span>` : '—' });
+
+    const metaHtml = metaItems.map((it, i) => metaCell(it.lbl, it.val, i === metaItems.length - 1 && metaItems.length % 2 === 1)).join('');
+
+    let breakdownHtml = '';
+    if (parsedNote.items.length) {
+      const diff = amount - parsedNote.itemsSum;
+      const showDiff = Math.abs(diff) >= 0.01;
+      const itemsRows = parsedNote.items.map((it) => `
+        <div class="txd-item-row">
+          <div class="txd-item-left">
+            <div class="txd-item-name">${esc(it.name)}</div>
+            ${it.meta ? `<div class="txd-item-meta">${esc(it.meta)}</div>` : ''}
+          </div>
+          <div class="txd-item-amt">${fmt(it.amount)}</div>
+        </div>
+      `).join('');
+
+      breakdownHtml = `
+        <div class="txd-block">
+          <div class="txd-block-head">
+            <span class="txd-lbl">${esc(t('notesShort'))} <span class="txd-count">${parsedNote.items.length}</span></span>
+            <button type="button" class="txd-copy-btn" id="copyTxBreakdownBtn">Copy</button>
+          </div>
+          <div class="txd-receipt">
+            <div class="txd-receipt-items">${itemsRows}</div>
+            <div class="txd-receipt-foot">
+              <div class="txd-sum-row">
+                <span>Items Subtotal</span>
+                <span>${fmt(parsedNote.itemsSum)}</span>
+              </div>
+              ${showDiff ? `
+                <div class="txd-sum-row subtle">
+                  <span>${diff > 0 ? 'Tax / Charges / Rounding' : 'Discount / Rounding'}</span>
+                  <span>${diff > 0 ? '+' : '−'}${fmt(Math.abs(diff))}</span>
+                </div>
+              ` : ''}
+              <div class="txd-sum-row total">
+                <span>Total</span>
+                <span>${fmt(amount)}</span>
+              </div>
+            </div>
+          </div>
+          ${parsedNote.plainLines.length ? `<div class="txd-notes mt-xs">${esc(parsedNote.plainLines.join('\n'))}</div>` : ''}
+        </div>
+      `;
+    } else if (parsedNote.plainLines.length) {
+      breakdownHtml = `
+        <div class="txd-block">
+          <div class="txd-block-head">
+            <span class="txd-lbl">${esc(t('notesShort'))}</span>
+            <button type="button" class="txd-copy-btn" id="copyTxBreakdownBtn">Copy</button>
+          </div>
+          <div class="txd-notes">${esc(parsedNote.plainLines.join('\n'))}</div>
+        </div>
+      `;
+    }
+
     $('txDetailBody').innerHTML = `
       <div class="txd-hero ${heroCls}">
-        <div class="txd-badges">
-          <span class="txd-type-pill ${heroCls}">${esc(typeLbl)}</span>
-          ${tx.status ? `<span class="txd-status-pill">${esc(statusLbl)}</span>` : ''}
+        <div class="txd-hero-top">
+          <div class="txd-badges">
+            <span class="txd-type-pill ${heroCls}">${esc(typeLbl)}</span>
+            ${statusLbl ? `<span class="txd-status-pill">${esc(statusLbl)}</span>` : ''}
+          </div>
+          ${tx.id ? `<span class="txd-id-pill">${esc(tx.id)}</span>` : ''}
         </div>
         <div class="txd-amount ${heroCls}">${sign}${fmt(amount)}</div>
         <div class="txd-title">${esc(tx.description || term(tx.category) || '—')}</div>
+        <div class="txd-sub">${esc(dFormatted)} &bull; ${esc(term(tx.paymentMode) || 'Cash')}</div>
+        ${tagList.length ? `<div class="txd-tags">${tagList.map((tg) => `<span class="tag tag-event">#${esc(tg)}</span>`).join('')}</div>` : ''}
       </div>
 
-      <div class="txd-grid">
-        ${row(t('date'), esc(dFormatted))}
-        ${row(t('category'), esc(term(tx.category) || '—'))}
-        ${row(t('event'), esc(term(tx.event) || '—'))}
-        ${row(t('paymentMode'), esc(term(tx.paymentMode) || '—'))}
-        ${row(t('paidBy'), esc(tx.paidBy || '—'))}
-        ${row(t('billRef'), esc(tx.billRef || '—'))}
-        ${row(t('txIdLabel'), `<span class="txd-mono">${esc(tx.id || '—')}</span>`)}
-      </div>
-
-      ${tagList.length ? `
-        <div class="txd-block">
-          <span class="txd-lbl">${esc(t('tagsShort'))}</span>
-          <div class="txd-tags">${tagList.map((tg) => `<span class="tag tag-event">#${esc(tg)}</span>`).join('')}</div>
-        </div>
-      ` : ''}
-
-      ${tx.notes ? `
-        <div class="txd-block">
-          <span class="txd-lbl">${esc(t('notesShort'))}</span>
-          <div class="txd-notes">${esc(tx.notes)}</div>
-        </div>
-      ` : ''}
+      <div class="txd-grid">${metaHtml}</div>
 
       ${tx.billPhotoUrl ? `
-        <div class="txd-block">
-          <span class="txd-lbl">${esc(t('billPhoto'))}</span>
-          <a href="${esc(tx.billPhotoUrl)}" target="_blank" rel="noopener" class="btn-secondary txd-photo-link">📎 ${esc(t('openBillPhoto'))}</a>
-        </div>
+        <a href="${esc(tx.billPhotoUrl)}" target="_blank" rel="noopener" class="txd-attach-card">
+          <div class="txd-attach-icon">📎</div>
+          <div class="txd-attach-text">
+            <strong>Bill Receipt</strong>
+            <span>Stored on Google Drive</span>
+          </div>
+          <span class="txd-attach-cta">Open ↗</span>
+        </a>
       ` : ''}
+
+      ${breakdownHtml}
     `;
+
+    const copyBtn = $('copyTxBreakdownBtn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', () => {
+        const text = parsedNote.items.length
+          ? [
+              `${tx.description || term(tx.category)} — ${fmt(amount)} (${dFormatted})`,
+              ...parsedNote.items.map((it) => `• ${it.name}${it.meta ? ' (' + it.meta + ')' : ''} = ${fmt(it.amount)}`),
+              ...(parsedNote.plainLines.length ? ['', ...parsedNote.plainLines] : [])
+            ].join('\n')
+          : parsedNote.cleaned;
+        navigator.clipboard?.writeText(text).then(() => {
+          copyBtn.textContent = 'Copied ✓';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1600);
+        }).catch(() => {});
+      });
+    }
 
     $('txDetailModal').classList.remove('hidden');
   }
