@@ -149,6 +149,25 @@
       settled: 'Settled',
       pending: 'Pending',
       budgetPlanner: 'Budget Planner',
+      subBudgets: 'Budgets',
+      subFunds: 'Funds',
+      fundsOverview: 'Funds & Programs',
+      manageFundsBtn: 'Manage Funds',
+      backToFunds: '← All Funds',
+      activeFundsLbl: 'Active Funds',
+      totalFundedLbl: 'Total Funded',
+      fundBalanceLbl: 'Balance Left',
+      openingTag: 'Opening',
+      noBudgetSet: 'No budget set',
+      setBudgetBtn: '+ Set Budget',
+      viewDetails: 'View details',
+      emptyFundsToggle: 'Show unused funds',
+      allFilter: 'All',
+      transfersFilter: 'Transfers',
+      fundTxEmpty: 'No transactions in this view yet.',
+      catBreakdownLbl: 'Spending by Category',
+      fundBudgetItemsLbl: 'Budget Items',
+      viewReportBtn: 'Report ↗',
       addBudgetItem: '+ New Budget',
       allocateCash: '⇄ Allocate Cash',
       allocateTitle: 'Allocate from Cash in Hand',
@@ -389,6 +408,25 @@
       settled: 'തീർത്തു',
       pending: 'ബാക്കിയുണ്ട്',
       budgetPlanner: 'ബജറ്റ് പ്ലാനർ',
+      subBudgets: 'ബജറ്റുകൾ',
+      subFunds: 'ഫണ്ടുകൾ',
+      fundsOverview: 'ഫണ്ടുകൾ & പ്രോഗ്രാമുകൾ',
+      manageFundsBtn: 'ഫണ്ടുകൾ നിയന്ത്രിക്കുക',
+      backToFunds: '← എല്ലാ ഫണ്ടുകളും',
+      activeFundsLbl: 'സജീവ ഫണ്ടുകൾ',
+      totalFundedLbl: 'ആകെ ഫണ്ട്',
+      fundBalanceLbl: 'ബാക്കിയുള്ള തുക',
+      openingTag: 'ഓപ്പണിംഗ്',
+      noBudgetSet: 'ബജറ്റ് സെറ്റ് ചെയ്തിട്ടില്ല',
+      setBudgetBtn: '+ ബജറ്റ് ഇടുക',
+      viewDetails: 'വിവരങ്ങൾ കാണുക',
+      emptyFundsToggle: 'ഉപയോഗിക്കാത്ത ഫണ്ടുകൾ കാണിക്കുക',
+      allFilter: 'എല്ലാം',
+      transfersFilter: 'ട്രാൻസ്ഫറുകൾ',
+      fundTxEmpty: 'ഇടപാടുകൾ ഒന്നുമില്ല.',
+      catBreakdownLbl: 'കാറ്റഗറി തിരിച്ചുള്ള ചെലവ്',
+      fundBudgetItemsLbl: 'ബജറ്റ് ഐറ്റങ്ങൾ',
+      viewReportBtn: 'റിപ്പോർട്ട് ↗',
       addBudgetItem: '+ പുതിയ ബജറ്റ്',
       allocateCash: '⇄ ക്യാഷ് മാറ്റുക',
       allocateTitle: 'കയ്യിലുള്ള ഫണ്ടിൽ നിന്ന് തുക മാറ്റുക',
@@ -600,6 +638,9 @@
   let activeCatListType = 'expenseCategory';
   let pendingPhotoFile = null;
   let activeDetailTxId = '';
+  let activeBudgetSubTab = 'budgets';
+  let activeFundDetailName = '';
+  let fundDetailFilter = 'all';
   let scanOnPick = false;
   let pinPromptCallback = null;
   let deferredInstallPrompt = null;
@@ -1015,6 +1056,7 @@
     renderDashboard(m);
     renderLedger();
     renderBudgets();
+    renderFunds(m);
     renderSettlements(m);
     renderReport(m);
   }
@@ -1230,9 +1272,7 @@
       }).join('');
       $('eventCardsGrid').querySelectorAll('.event-card').forEach((card) => {
         card.addEventListener('click', () => {
-          $('filterEvent').value = card.getAttribute('data-filter-event');
-          switchTab('transactions');
-          renderLedger();
+          openFundDetail(card.getAttribute('data-filter-event'));
         });
       });
     }
@@ -1636,6 +1676,372 @@
         }, 100);
       });
     });
+  }
+
+  function switchBudgetSubTab(sub, clearDetail = false) {
+    activeBudgetSubTab = sub === 'funds' ? 'funds' : 'budgets';
+    if (clearDetail) activeFundDetailName = '';
+    if ($('subTabBudgets')) $('subTabBudgets').classList.toggle('active', activeBudgetSubTab === 'budgets');
+    if ($('subTabFunds')) $('subTabFunds').classList.toggle('active', activeBudgetSubTab === 'funds');
+    if ($('budgetsPane')) $('budgetsPane').classList.toggle('hidden', activeBudgetSubTab !== 'budgets');
+    if ($('fundsPane')) $('fundsPane').classList.toggle('hidden', activeBudgetSubTab !== 'funds');
+    if (activeBudgetSubTab === 'funds') renderFunds(computeMetrics());
+  }
+
+  function openFundDetail(fundName) {
+    if (!fundName) return;
+    activeFundDetailName = fundName;
+    fundDetailFilter = 'all';
+    switchTab('events');
+    switchBudgetSubTab('funds', false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function getFundStats(ev, m) {
+    const openFundName = state.settings.opening_fund || state.lists.events[0] || 'General Fund';
+    const opening = ev === openFundName ? m.openingTotal : 0;
+    const txList = state.transactions
+      .filter((tx) => (tx.event || 'General Fund') === ev)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
+
+    let income = 0, expense = 0, settledExp = 0, pendingExp = 0, transferIn = 0, transferOut = 0;
+    const expByCat = {};
+    for (const tx of txList) {
+      const isInc = tx.type === 'Income';
+      const amt = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
+      if (isTransferTx(tx)) {
+        if (isInc) transferIn += amt;
+        else transferOut += amt;
+      } else if (isInc) {
+        income += amt;
+      } else {
+        expense += amt;
+        if (tx.status === 'Pending') pendingExp += amt;
+        else settledExp += amt;
+        const c = tx.category || 'Other Expense';
+        expByCat[c] = (expByCat[c] || 0) + amt;
+      }
+    }
+
+    const totalFunded = opening + income + transferIn;
+    const totalOut = expense + transferOut;
+    const balance = totalFunded - totalOut;
+    const budgetRows = state.budgets.filter((b) => (b.event || 'General Fund') === ev);
+    const budgetPlanned = budgetRows.reduce((s, b) => s + num(b.estimated), 0);
+    const budgetPct = budgetPlanned > 0 ? Math.round((expense / budgetPlanned) * 100) : 0;
+    const hasActivity = txList.length > 0 || opening > 0 || budgetRows.length > 0;
+
+    return {
+      event: ev, opening, income, expense, settledExp, pendingExp,
+      transferIn, transferOut, totalFunded, totalOut, balance,
+      budgetRows, budgetPlanned, budgetPct, expByCat, txs: txList, hasActivity
+    };
+  }
+
+  function renderFunds(m) {
+    const overviewEl = $('fundsOverviewView');
+    const detailEl = $('fundDetailView');
+    if (!overviewEl || !detailEl) return;
+
+    const fundNames = [...state.lists.events];
+    for (const tx of state.transactions) {
+      const ev = tx.event || 'General Fund';
+      if (!fundNames.includes(ev)) fundNames.push(ev);
+    }
+    for (const b of state.budgets) {
+      const ev = b.event || 'General Fund';
+      if (!fundNames.includes(ev)) fundNames.push(ev);
+    }
+
+    const allStats = fundNames.map((ev) => getFundStats(ev, m));
+    const activeStats = allStats.filter((s) => s.hasActivity);
+    const emptyStats = allStats.filter((s) => !s.hasActivity);
+
+    // Top overview KPIs
+    const totFunded = activeStats.reduce((s, x) => s + x.totalFunded, 0);
+    const totSpent = activeStats.reduce((s, x) => s + x.expense, 0);
+    const totPend = activeStats.reduce((s, x) => s + x.pendingExp, 0);
+    const totBal = activeStats.reduce((s, x) => s + x.balance, 0);
+    const totAlloc = activeStats.reduce((s, x) => s + x.transferIn, 0);
+    if ($('fundKpiCount')) $('fundKpiCount').textContent = String(activeStats.length);
+    if ($('fundKpiSub')) $('fundKpiSub').textContent = `${allStats.length} total`;
+    if ($('fundKpiFunded')) $('fundKpiFunded').textContent = fmt(totFunded);
+    if ($('fundKpiFundedSub')) $('fundKpiFundedSub').textContent = totAlloc > 0 ? `Incl. ${fmt(totAlloc)} allocated` : `${t('openingPrefix')}: ${fmt(m.openingTotal)}`;
+    if ($('fundKpiSpent')) $('fundKpiSpent').textContent = fmt(totSpent);
+    if ($('fundKpiPendSub')) $('fundKpiPendSub').textContent = totPend > 0 ? `${t('pending')}: ${fmt(totPend)}` : t('settled');
+    if ($('fundKpiBalance')) {
+      $('fundKpiBalance').textContent = fmt(totBal);
+      $('fundKpiBalance').style.color = totBal < 0 ? 'var(--exp)' : '';
+    }
+    if ($('fundKpiBalSub')) $('fundKpiBalSub').textContent = totBal >= 0 ? 'Available' : 'Deficit';
+
+    const cardHtml = (st) => {
+      const pct = st.budgetPlanned > 0 ? st.budgetPct : (st.totalFunded > 0 ? Math.round((st.totalOut / st.totalFunded) * 100) : 0);
+      const barCls = st.budgetPlanned > 0
+        ? (pct > 100 ? 'over' : (pct >= 80 ? 'warn' : 'ok'))
+        : (st.balance < 0 ? 'over' : 'ok');
+      const isNeg = st.balance < 0;
+      return `
+        <div class="fund-card" data-open-fund="${esc(st.event)}">
+          <div class="fund-card-top">
+            <div class="fund-card-name-wrap">
+              <div class="fund-card-name">${esc(term(st.event))}</div>
+              <div class="fund-card-tags">
+                ${st.opening > 0 ? `<span class="fund-mini-pill open">${esc(t('openingTag'))}</span>` : ''}
+                ${st.pendingExp > 0 ? `<span class="fund-mini-pill pend">${esc(t('pending'))}: ${fmt(st.pendingExp)}</span>` : ''}
+                <span class="fund-mini-pill">${st.txs.length} ${esc(t('entries'))}</span>
+              </div>
+            </div>
+            <span class="fund-card-chev">›</span>
+          </div>
+          <div class="fund-bal-row">
+            <span class="fund-bal-lbl">${esc(t('fundBalanceLbl'))}</span>
+            <strong class="fund-bal-val ${isNeg ? 'neg' : 'pos'}">${fmt(st.balance)}</strong>
+          </div>
+          <div class="progress-bar" style="height:7px;margin:2px 0"><div class="progress-fill ${barCls}" style="width:${Math.min(100, Math.max(0, pct))}%"></div></div>
+          <div class="fund-meta-row">
+            <div><small>${esc(t('allocatedLbl'))}</small><strong>${fmt(st.totalFunded)}</strong></div>
+            <div><small>${esc(t('spent'))}</small><strong style="color:var(--exp)">${fmt(st.expense)}</strong></div>
+            <div><small>${st.budgetPlanned > 0 ? esc(t('estBudget')) : esc(t('transfersCol'))}</small><strong>${st.budgetPlanned > 0 ? `${fmt(st.budgetPlanned)} (${st.budgetPct}%)` : fmt(st.transferIn - st.transferOut)}</strong></div>
+          </div>
+        </div>
+      `;
+    };
+
+    const gridEl = $('fundsCardGrid');
+    if (gridEl) {
+      gridEl.innerHTML = !activeStats.length
+        ? `<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">🏦</div><p>${esc(t('fundTxEmpty'))}</p></div>`
+        : activeStats.map(cardHtml).join('');
+    }
+
+    const emptyWrap = $('emptyFundsDetails');
+    const emptyGrid = $('emptyFundsGrid');
+    const emptySum = $('emptyFundsSummary');
+    if (emptyWrap && emptyGrid && emptySum) {
+      if (emptyStats.length) {
+        emptyWrap.classList.remove('hidden');
+        emptySum.textContent = `${t('emptyFundsToggle')} (${emptyStats.length})`;
+        emptyGrid.innerHTML = emptyStats.map(cardHtml).join('');
+      } else {
+        emptyWrap.classList.add('hidden');
+      }
+    }
+
+    $('fundsOverviewView').querySelectorAll('[data-open-fund]').forEach((card) => {
+      card.addEventListener('click', () => openFundDetail(card.getAttribute('data-open-fund')));
+    });
+
+    // Show Detail View vs Overview View
+    if (!activeFundDetailName) {
+      overviewEl.classList.remove('hidden');
+      detailEl.classList.add('hidden');
+      return;
+    }
+
+    overviewEl.classList.add('hidden');
+    detailEl.classList.remove('hidden');
+
+    const st = getFundStats(activeFundDetailName, m);
+    const barCls = st.budgetPlanned > 0
+      ? (st.budgetPct > 100 ? 'over' : (st.budgetPct >= 80 ? 'warn' : 'ok'))
+      : (st.balance < 0 ? 'over' : 'ok');
+
+    // Funded breakdown subtitle
+    const fundParts = [];
+    if (st.opening > 0) fundParts.push(`Op ${fmt(st.opening)}`);
+    if (st.income > 0) fundParts.push(`Inc ${fmt(st.income)}`);
+    if (st.transferIn > 0) fundParts.push(`Alloc ${fmt(st.transferIn)}`);
+
+    // Category spending breakdown
+    const catEntries = Object.entries(st.expByCat).sort((a, b) => b[1] - a[1]);
+    const maxCat = Math.max(1, ...catEntries.map((x) => x[1]));
+    const catHtml = catEntries.length ? `
+      <div class="card mt-xs">
+        <div class="fund-sec-title">${esc(t('catBreakdownLbl'))}</div>
+        <div class="fund-cat-bars">
+          ${catEntries.map(([c, amt]) => `
+            <div class="fund-cat-row">
+              <div class="fund-cat-meta">
+                <span>${esc(term(c))}</span>
+                <strong>${fmt(amt)} <small>(${st.expense > 0 ? Math.round((amt / st.expense) * 100) : 0}%)</small></strong>
+              </div>
+              <div class="progress-bar" style="height:6px;margin:0"><div class="progress-fill ok" style="width:${(amt / maxCat) * 100}%"></div></div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    // Budget items for this fund
+    const budHtml = st.budgetRows.length ? `
+      <div class="card mt-xs">
+        <div class="section-head" style="margin:0 0 10px">
+          <span class="fund-sec-title" style="margin:0">${esc(t('fundBudgetItemsLbl'))}</span>
+          <button type="button" class="btn-secondary btn-sm-pad" id="fdAddBudgetBtn">${esc(t('setBudgetBtn'))}</button>
+        </div>
+        <div class="fund-bud-list">
+          ${st.budgetRows.map((b) => {
+            const act = st.txs.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && tx.category === b.category).reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
+            const est = num(b.estimated);
+            const rem = est - act;
+            const p = est > 0 ? Math.round((act / est) * 100) : 0;
+            const cls = p > 100 ? 'over' : (p >= 80 ? 'warn' : 'ok');
+            return `
+              <div class="fund-bud-row">
+                <div class="fund-bud-info">
+                  <div class="fund-bud-title">${esc(term(b.category))} <span class="bud-pct-pill ${cls}">${p}%</span></div>
+                  <div class="fund-bud-sub">${fmt(act)} / ${fmt(est)} • <span class="${rem < 0 ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(rem))} ${esc(rem < 0 ? t('overWord') : t('leftWord'))}</span></div>
+                  <div class="progress-bar" style="height:5px;margin-top:5px"><div class="progress-fill ${cls}" style="width:${Math.min(100, p)}%"></div></div>
+                </div>
+                <div class="fund-bud-btns">
+                  <button type="button" class="btn-secondary btn-sm-pad" data-fd-edit-bud="${esc(b.id)}">✏️</button>
+                  <button type="button" class="btn-primary btn-sm-pad" data-fd-exp-cat="${esc(b.category)}">+ Exp</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    // Filter transactions for this fund
+    const filteredTxs = st.txs.filter((tx) => {
+      if (fundDetailFilter === 'income') return !isTransferTx(tx) && tx.type === 'Income';
+      if (fundDetailFilter === 'expense') return !isTransferTx(tx) && tx.type === 'Expense';
+      if (fundDetailFilter === 'transfers') return isTransferTx(tx);
+      if (fundDetailFilter === 'pending') return !isTransferTx(tx) && tx.type === 'Expense' && tx.status === 'Pending';
+      return true;
+    });
+
+    const fCounts = {
+      all: st.txs.length,
+      income: st.txs.filter((tx) => !isTransferTx(tx) && tx.type === 'Income').length,
+      expense: st.txs.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense').length,
+      transfers: st.txs.filter((tx) => isTransferTx(tx)).length,
+      pending: st.txs.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && tx.status === 'Pending').length
+    };
+
+    const pill = (key, label) => `<button type="button" class="fd-pill ${fundDetailFilter === key ? 'active' : ''}" data-fd-filter="${key}">${esc(label)} <span>${fCounts[key]}</span></button>`;
+
+    detailEl.innerHTML = `
+      <div class="fund-detail-head">
+        <button type="button" class="btn-secondary btn-sm-pad" id="fundBackBtn">${esc(t('backToFunds'))}</button>
+        <div class="fund-detail-title-row">
+          <h2>${esc(term(st.event))}</h2>
+          ${st.opening > 0 ? `<span class="fund-mini-pill open">${esc(t('openingTag'))}: ${fmt(st.opening)}</span>` : ''}
+          ${st.transferOut > 0 ? `<span class="fund-mini-pill">Out: ${fmt(st.transferOut)}</span>` : ''}
+        </div>
+        <div class="fund-action-row">
+          <button type="button" class="btn-secondary btn-sm-pad" id="fdAddIncBtn">+ ${esc(t('income'))}</button>
+          <button type="button" class="btn-primary btn-sm-pad" id="fdAddExpBtn">+ ${esc(t('expense'))}</button>
+          <button type="button" class="btn-secondary btn-sm-pad" id="fdAllocBtn">${esc(t('allocateCash'))}</button>
+          <button type="button" class="btn-secondary btn-sm-pad" id="fdReportBtn">${esc(t('viewReportBtn'))}</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid budget-kpi-grid">
+        <div class="kpi-card ${st.balance < 0 ? 'expense' : 'balance'}">
+          <span class="kpi-label">${esc(t('fundBalanceLbl'))}</span>
+          <strong class="kpi-value" style="${st.balance < 0 ? 'color:var(--exp)' : ''}">${fmt(st.balance)}</strong>
+          <small class="kpi-sub">${st.transferOut > 0 ? `After ${fmt(st.transferOut)} transferred out` : (st.balance >= 0 ? 'Available' : 'Deficit')}</small>
+        </div>
+        <div class="kpi-card income">
+          <span class="kpi-label">${esc(t('totalFundedLbl'))}</span>
+          <strong class="kpi-value">${fmt(st.totalFunded)}</strong>
+          <small class="kpi-sub">${fundParts.length ? esc(fundParts.join(' • ')) : '—'}</small>
+        </div>
+        <div class="kpi-card expense">
+          <span class="kpi-label">${esc(t('kpiActualSpent'))}</span>
+          <strong class="kpi-value">${fmt(st.expense)}</strong>
+          <small class="kpi-sub">${st.pendingExp > 0 ? `${esc(t('pending'))}: ${fmt(st.pendingExp)}` : `${esc(t('settled'))}: ${fmt(st.settledExp)}`}</small>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">${esc(t('kpiBudgetProgress'))}</span>
+          ${st.budgetPlanned > 0 ? `
+            <strong class="kpi-value">${st.budgetPct}%</strong>
+            <div class="progress-bar" style="height:6px;margin:4px 0"><div class="progress-fill ${barCls}" style="width:${Math.min(100, st.budgetPct)}%"></div></div>
+            <small class="kpi-sub">${fmt(st.expense)} / ${fmt(st.budgetPlanned)}</small>
+          ` : `
+            <div class="muted-note" style="margin:6px 0">${esc(t('noBudgetSet'))}</div>
+            <button type="button" class="btn-secondary btn-sm-pad" id="fdSetFirstBudBtn">${esc(t('setBudgetBtn'))}</button>
+          `}
+        </div>
+      </div>
+
+      ${catHtml}
+      ${budHtml}
+
+      <div class="card mt-xs">
+        <div class="fund-tx-head">
+          <span class="fund-sec-title" style="margin:0">${esc(t('navTransactions'))} (${filteredTxs.length})</span>
+          <div class="fd-pills-row">
+            ${pill('all', t('allFilter'))}
+            ${pill('income', t('income'))}
+            ${pill('expense', t('expense'))}
+            ${fCounts.transfers ? pill('transfers', t('transfersFilter')) : ''}
+            ${fCounts.pending ? pill('pending', t('pending')) : ''}
+          </div>
+        </div>
+        <div id="fdTxList" class="tx-list mt-xs">
+          ${filteredTxs.length ? filteredTxs.map(renderTxItemHtml).join('') : `<div class="empty-state"><p>${esc(t('fundTxEmpty'))}</p></div>`}
+        </div>
+      </div>
+    `;
+
+    $('fundBackBtn').addEventListener('click', () => {
+      activeFundDetailName = '';
+      renderFunds(computeMetrics());
+    });
+    $('fdAddIncBtn').addEventListener('click', () => {
+      openTxModal('Income');
+      setTimeout(() => { $('txEvent').value = st.event; $('txAmount').focus(); }, 100);
+    });
+    $('fdAddExpBtn').addEventListener('click', () => {
+      openTxModal('Expense');
+      setTimeout(() => { $('txEvent').value = st.event; $('txAmount').focus(); }, 100);
+    });
+    $('fdAllocBtn').addEventListener('click', () => {
+      openAllocateModal();
+      setTimeout(() => { if ($('allocToFund')) $('allocToFund').value = st.event; }, 100);
+    });
+    $('fdReportBtn').addEventListener('click', () => {
+      if ($('repScope')) $('repScope').value = st.event;
+      switchTab('report');
+      renderReport(computeMetrics());
+    });
+    if ($('fdSetFirstBudBtn')) {
+      $('fdSetFirstBudBtn').addEventListener('click', () => {
+        openBudgetModal(null);
+        setTimeout(() => { $('budEvent').value = st.event; }, 100);
+      });
+    }
+    if ($('fdAddBudgetBtn')) {
+      $('fdAddBudgetBtn').addEventListener('click', () => {
+        openBudgetModal(null);
+        setTimeout(() => { $('budEvent').value = st.event; }, 100);
+      });
+    }
+    detailEl.querySelectorAll('[data-fd-edit-bud]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const b = state.budgets.find((x) => x.id === btn.getAttribute('data-fd-edit-bud'));
+        if (b) openBudgetModal(b);
+      });
+    });
+    detailEl.querySelectorAll('[data-fd-exp-cat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = btn.getAttribute('data-fd-exp-cat');
+        openTxModal('Expense');
+        setTimeout(() => { $('txEvent').value = st.event; $('txCategory').value = cat; $('txAmount').focus(); }, 100);
+      });
+    });
+    detailEl.querySelectorAll('[data-fd-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        fundDetailFilter = btn.getAttribute('data-fd-filter');
+        renderFunds(computeMetrics());
+      });
+    });
+    bindTxClicks($('fdTxList'));
   }
 
   function renderSettlements(m) {
@@ -2791,6 +3197,11 @@
         $('txPaidBy').focus();
       }, 100);
     });
+
+    if ($('subTabBudgets')) $('subTabBudgets').addEventListener('click', () => switchBudgetSubTab('budgets', false));
+    if ($('subTabFunds')) $('subTabFunds').addEventListener('click', () => switchBudgetSubTab('funds', false));
+    if ($('fundsAllocateBtn')) $('fundsAllocateBtn').addEventListener('click', openAllocateModal);
+    if ($('manageFundsTabBtn')) $('manageFundsTabBtn').addEventListener('click', () => openManageCatsModal('event'));
 
     $('subTabDues').addEventListener('click', () => {
       $('subTabDues').classList.add('active'); $('subTabDonors').classList.remove('active');

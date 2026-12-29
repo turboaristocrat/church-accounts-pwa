@@ -195,43 +195,91 @@
       <div id="ledgerList" class="tx-list"></div>
     </section>
 
-    <!-- TAB 3: BUDGETING (Dedicated Section) -->
+    <!-- TAB 3: BUDGETING & FUNDS -->
     <section id="tab-events" class="tab-panel no-print">
-      <div class="section-head" style="margin-top:0;gap:8px;flex-wrap:wrap">
-        <h2 data-i18n="budgetPlanner">Budget Planner</h2>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button id="allocateCashBtn" class="btn-secondary btn-sm-pad" type="button" data-i18n="allocateCash">⇄ Allocate Cash</button>
-          <button id="manageCatsBudgetBtn" class="btn-secondary btn-sm-pad" type="button" data-i18n="manageCats">Manage Categories</button>
-          <button id="addBudgetBtn" class="btn-primary btn-sm-pad" type="button" data-i18n="addBudgetItem">+ New Budget</button>
-        </div>
+      <div class="sub-toggle">
+        <button id="subTabBudgets" class="sub-btn active" type="button" data-i18n="subBudgets">Budgets</button>
+        <button id="subTabFunds" class="sub-btn" type="button" data-i18n="subFunds">Funds</button>
       </div>
-      <div class="kpi-grid budget-kpi-grid">
-        <div class="kpi-card">
-          <span class="kpi-label" data-i18n="kpiPlannedBudget">Planned Budget</span>
-          <strong class="kpi-value" id="budKpiPlanned">₹0.00</strong>
-          <small class="kpi-sub" id="budKpiCount">0 items</small>
+
+      <div id="budgetsPane">
+        <div class="section-head" style="margin-top:0;gap:8px;flex-wrap:wrap">
+          <h2 data-i18n="budgetPlanner">Budget Planner</h2>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button id="allocateCashBtn" class="btn-secondary btn-sm-pad" type="button" data-i18n="allocateCash">⇄ Allocate Cash</button>
+            <button id="manageCatsBudgetBtn" class="btn-secondary btn-sm-pad" type="button" data-i18n="manageCats">Manage Categories</button>
+            <button id="addBudgetBtn" class="btn-primary btn-sm-pad" type="button" data-i18n="addBudgetItem">+ New Budget</button>
+          </div>
         </div>
-        <div class="kpi-card expense">
-          <span class="kpi-label" data-i18n="kpiActualSpent">Actual Spent</span>
-          <strong class="kpi-value" id="budKpiActual">₹0.00</strong>
-          <small class="kpi-sub" id="budKpiPct">0% used</small>
+        <div class="kpi-grid budget-kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label" data-i18n="kpiPlannedBudget">Planned Budget</span>
+            <strong class="kpi-value" id="budKpiPlanned">₹0.00</strong>
+            <small class="kpi-sub" id="budKpiCount">0 items</small>
+          </div>
+          <div class="kpi-card expense">
+            <span class="kpi-label" data-i18n="kpiActualSpent">Actual Spent</span>
+            <strong class="kpi-value" id="budKpiActual">₹0.00</strong>
+            <small class="kpi-sub" id="budKpiPct">0% used</small>
+          </div>
+          <div class="kpi-card balance">
+            <span class="kpi-label" data-i18n="kpiRemainingBudget">Left to Spend</span>
+            <strong class="kpi-value" id="budKpiRemaining">₹0.00</strong>
+            <small class="kpi-sub" id="budKpiStatus">—</small>
+          </div>
+          <div class="kpi-card income">
+            <span class="kpi-label" data-i18n="kpiBudgetProgress">Overall Usage</span>
+            <div class="progress-bar" style="height:10px;margin-top:8px"><div id="budOverallBar" class="progress-fill" style="width:0%"></div></div>
+            <small class="kpi-sub" data-i18n="autoMatchedNote">Auto-counts matching expenses</small>
+          </div>
         </div>
-        <div class="kpi-card balance">
-          <span class="kpi-label" data-i18n="kpiRemainingBudget">Left to Spend</span>
-          <strong class="kpi-value" id="budKpiRemaining">₹0.00</strong>
-          <small class="kpi-sub" id="budKpiStatus">—</small>
+        <div class="budget-quick-strip">
+          <span class="muted-note" style="font-weight:700" data-i18n="quickAddBudgetLbl">Quick add:</span>
+          <div id="budgetQuickChips" class="chip-row"></div>
         </div>
-        <div class="kpi-card income">
-          <span class="kpi-label" data-i18n="kpiBudgetProgress">Overall Usage</span>
-          <div class="progress-bar" style="height:10px;margin-top:8px"><div id="budOverallBar" class="progress-fill" style="width:0%"></div></div>
-          <small class="kpi-sub" data-i18n="autoMatchedNote">Auto-counts matching expenses</small>
-        </div>
+        <div id="budgetGroups"></div>
       </div>
-      <div class="budget-quick-strip">
-        <span class="muted-note" style="font-weight:700" data-i18n="quickAddBudgetLbl">Quick add:</span>
-        <div id="budgetQuickChips" class="chip-row"></div>
+
+      <div id="fundsPane" class="hidden">
+        <div id="fundsOverviewView">
+          <div class="section-head" style="margin-top:0;gap:8px;flex-wrap:wrap">
+            <h2 data-i18n="fundsOverview">Funds & Programs</h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button id="fundsAllocateBtn" class="btn-secondary btn-sm-pad" type="button" data-i18n="allocateCash">⇄ Allocate Cash</button>
+              <button id="manageFundsTabBtn" class="btn-secondary btn-sm-pad" type="button" data-i18n="manageFundsBtn">Manage Funds</button>
+            </div>
+          </div>
+          <div class="kpi-grid budget-kpi-grid" id="fundsKpiGrid">
+            <div class="kpi-card">
+              <span class="kpi-label" data-i18n="activeFundsLbl">Active Funds</span>
+              <strong class="kpi-value" id="fundKpiCount">0</strong>
+              <small class="kpi-sub" id="fundKpiSub">—</small>
+            </div>
+            <div class="kpi-card income">
+              <span class="kpi-label" data-i18n="totalFundedLbl">Total Funded</span>
+              <strong class="kpi-value" id="fundKpiFunded">₹0.00</strong>
+              <small class="kpi-sub" id="fundKpiFundedSub">—</small>
+            </div>
+            <div class="kpi-card expense">
+              <span class="kpi-label" data-i18n="kpiActualSpent">Actual Spent</span>
+              <strong class="kpi-value" id="fundKpiSpent">₹0.00</strong>
+              <small class="kpi-sub" id="fundKpiPendSub">—</small>
+            </div>
+            <div class="kpi-card balance">
+              <span class="kpi-label" data-i18n="fundBalanceLbl">Net Balance</span>
+              <strong class="kpi-value" id="fundKpiBalance">₹0.00</strong>
+              <small class="kpi-sub" id="fundKpiBalSub">—</small>
+            </div>
+          </div>
+          <div id="fundsCardGrid" class="funds-grid"></div>
+          <details id="emptyFundsDetails" class="empty-funds-wrap hidden">
+            <summary id="emptyFundsSummary" class="empty-funds-sum"></summary>
+            <div id="emptyFundsGrid" class="funds-grid mt-xs"></div>
+          </details>
+        </div>
+
+        <div id="fundDetailView" class="hidden"></div>
       </div>
-      <div id="budgetGroups"></div>
     </section>
 
     <!-- TAB 4: DONORS & SETTLEMENTS -->
