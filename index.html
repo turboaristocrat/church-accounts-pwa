@@ -806,6 +806,50 @@
     </div>
   </div>
 
+  <!-- MODAL: Settle / Partial Reimbursement -->
+  <div id="settleModal" class="modal hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="settleModal"></div>
+    <div class="modal-sheet modal-sm">
+      <div class="modal-head">
+        <h2 data-i18n="settleTitle">Reimburse / Settle</h2>
+        <button class="btn-close" data-close="settleModal" type="button">&times;</button>
+      </div>
+      <form id="settleForm" class="modal-body">
+        <div id="settleTargetInfo" class="settle-target-box"></div>
+        <div class="field">
+          <div class="label-row">
+            <span data-i18n="payNowLbl">Amount to Pay Now (₹)</span>
+            <span class="settle-quick-chips">
+              <button id="settleHalfBtn" type="button" class="q-chip" data-i18n="payHalfChip">Half</button>
+              <button id="settleFullBtn" type="button" class="q-chip" data-i18n="payFullChip">Full</button>
+            </span>
+          </div>
+          <input id="settleAmount" type="number" step="0.01" min="0.01" inputmode="decimal" class="input input-lg" required />
+        </div>
+        <div id="settlePreviewStrip" class="settle-preview-strip"></div>
+        <div class="tx-row-2">
+          <label class="field">
+            <span data-i18n="paidViaLbl">Paid Via</span>
+            <select id="settleMode" class="input"></select>
+          </label>
+          <label class="field">
+            <span data-i18n="settleDateLbl">Payment Date</span>
+            <input id="settleDate" type="date" class="input" required />
+          </label>
+        </div>
+        <label class="field">
+          <span data-i18n="settleNoteLbl">Note (Optional)</span>
+          <input id="settleNote" type="text" class="input" placeholder="e.g., Part 1, GPay ref..." />
+        </label>
+        <p class="muted-note" data-i18n="partialSettleHint">If you pay less than the full amount, the remaining balance automatically stays Pending so all totals stay balanced.</p>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" data-close="settleModal" data-i18n="cancel">Cancel</button>
+          <button id="confirmSettleBtn" type="submit" class="btn-primary" data-i18n="confirmSettleBtn">Confirm Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: PIN Prompt (for Edit Actions) -->
   <div id="pinPromptModal" class="modal hidden no-print" role="dialog" aria-modal="true">
     <div class="modal-backdrop" data-close="pinPromptModal"></div>

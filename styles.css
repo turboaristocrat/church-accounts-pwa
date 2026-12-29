@@ -1072,6 +1072,29 @@ details.settle-acc[open] .settle-chev { transform: rotate(90deg); color: var(--t
 }
 .alloc-funds-strip small { display: block; font-size: 10px; color: var(--text-muted); font-weight: 600; }
 .alloc-funds-strip strong { display: block; font-size: 12.5px; color: var(--inc); font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+/* Settle / Partial Reimbursement Modal */
+.settle-target-box {
+  background: var(--pend-bg);
+  border: 1px solid var(--pend-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.settle-tgt-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.settle-tgt-row strong { display: block; font-size: 14px; color: var(--text); }
+.settle-tgt-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; }
+.settle-tgt-amt { font-size: 16px; font-weight: 700; color: var(--pend); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.settle-quick-chips { display: inline-flex; gap: 5px; }
+.settle-preview-strip {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+.settle-prev-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center; }
+.settle-prev-grid small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-subtle); font-weight: 600; }
+.settle-prev-grid strong { display: block; font-size: 15px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.settle-warn-line { font-size: 11px; color: var(--pend); font-weight: 600; text-align: center; margin-top: 6px; }
 .settings-box { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .settings-box h3 { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text); }
 

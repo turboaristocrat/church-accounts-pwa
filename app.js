@@ -209,6 +209,15 @@
       totalPendingReimburse: 'Total Pending Reimbursement',
       settleDesc: 'Expenses paid from members\' pockets not yet reimbursed by treasury.',
       markSettled: 'Mark Settled',
+      settleTitle: 'Reimburse / Settle',
+      payNowLbl: 'Amount to Pay Now (₹)',
+      payHalfChip: 'Half',
+      payFullChip: 'Full',
+      paidViaLbl: 'Paid Via',
+      settleDateLbl: 'Payment Date',
+      settleNoteLbl: 'Note (Optional)',
+      confirmSettleBtn: 'Confirm Payment',
+      partialSettleHint: 'If you pay less than the full amount, the remaining balance automatically stays Pending so all totals stay balanced.',
       clear: 'Clear',
       spent: 'Spent',
       contributed: 'Given',
@@ -469,6 +478,15 @@
       totalPendingReimburse: 'തിരികെ കൊടുക്കാനുള്ള ആകെ തുക',
       settleDesc: 'അംഗങ്ങൾ സ്വന്തം കയ്യിൽ നിന്ന് മുടക്കിയിട്ട് ട്രഷററിൽ നിന്ന് ഇനിയും തിരികെ കിട്ടാനുള്ള ചെലവുകൾ.',
       markSettled: 'തീർത്തു എന്നാക്കുക',
+      settleTitle: 'തുക തിരികെ നൽകുക (Settle)',
+      payNowLbl: 'ഇപ്പോൾ കൊടുക്കുന്ന തുക (₹)',
+      payHalfChip: 'പകുതി',
+      payFullChip: 'മുഴുവൻ',
+      paidViaLbl: 'നൽകിയ രീതി',
+      settleDateLbl: 'നൽകിയ തീയതി',
+      settleNoteLbl: 'കുറിപ്പ് (ഐച്ഛികം)',
+      confirmSettleBtn: 'പേയ്‌മെന്റ് ഉറപ്പാക്കുക',
+      partialSettleHint: 'ഭാഗികമായി നൽകിയാൽ ബാക്കി തുക തനിയെ Pending ആയി തുടരും — എല്ലാ കണക്കുകളും കൃത്യമായി ടാലി ആയിരിക്കും.',
       clear: 'ക്ലിയർ',
       spent: 'ചെലവഴിച്ചത്',
       contributed: 'നൽകിയത്',
@@ -643,6 +661,7 @@
   let activeBudgetSubTab = 'funds';
   let activeFundDetailName = '';
   let fundDetailFilter = 'all';
+  let settleContext = null;
   let scanOnPick = false;
   let pinPromptCallback = null;
   let deferredInstallPrompt = null;
@@ -2115,14 +2134,14 @@
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        handleMarkSettled(btn.getAttribute('data-settle-member'));
+        openSettleModal(btn.getAttribute('data-settle-member'));
       });
     });
     $('settlementsList').querySelectorAll('[data-settle-id]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        handleMarkSettled(btn.getAttribute('data-settle-owner'), [btn.getAttribute('data-settle-id')]);
+        openSettleModal(btn.getAttribute('data-settle-owner'), btn.getAttribute('data-settle-id'));
       });
     });
     $('settlementsList').querySelectorAll('.settle-tx-row').forEach((row) => {
@@ -2835,19 +2854,199 @@
     }
   }
 
-  async function handleMarkSettled(member, specificIds = null) {
-    requireEditAccess(async () => {
-      const targetIds = Array.isArray(specificIds) && specificIds.length
-        ? state.transactions.filter((tx) => specificIds.includes(tx.id) && tx.status === 'Pending').map((tx) => tx.id)
-        : state.transactions
-          .filter((tx) => tx.status === 'Pending' && String(tx.paidBy || '').trim().toLowerCase() === member.toLowerCase())
-          .map((tx) => tx.id);
-      if (!targetIds.length) return;
-      for (const tx of state.transactions) if (targetIds.includes(tx.id)) tx.status = 'Settled';
-      saveState();
-      renderAll();
-      await syncWrite({ action: 'markSettled', member, ids: targetIds });
+  const round2 = (v) => Math.round(num(v) * 100) / 100;
+
+  function openSettleModal(member, specificTxId = null) {
+    requireEditAccess(() => {
+      const mLow = String(member || '').trim().toLowerCase();
+      const pendingTxs = state.transactions
+        .filter((tx) => {
+          if (isTransferTx(tx) || tx.type !== 'Expense' || tx.status !== 'Pending') return false;
+          if (specificTxId) return tx.id === specificTxId;
+          return String(tx.paidBy || '').trim().toLowerCase() === mLow;
+        })
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id || '').localeCompare(String(b.id || '')));
+
+      if (!pendingTxs.length) {
+        showToast('No pending bills found.');
+        return;
+      }
+
+      const maxTotal = round2(pendingTxs.reduce((s, tx) => s + num(tx.expense || tx.amount), 0));
+      settleContext = { member, specificTxId: specificTxId || null, maxTotal, txIds: pendingTxs.map((x) => x.id) };
+
+      const targetDesc = specificTxId
+        ? `<div class="settle-tgt-sub">${esc(pendingTxs[0].description || term(pendingTxs[0].category))} • ${esc(pendingTxs[0].date || '')}</div>`
+        : `<div class="settle-tgt-sub">${pendingTxs.length} pending bill(s)</div>`;
+      $('settleTargetInfo').innerHTML = `
+        <div class="settle-tgt-row">
+          <div>
+            <strong>${esc(member)}</strong>
+            ${targetDesc}
+          </div>
+          <div class="settle-tgt-amt">${fmt(maxTotal)}</div>
+        </div>
+      `;
+
+      $('settleAmount').value = maxTotal;
+      $('settleAmount').max = String(maxTotal);
+      $('settleDate').value = todayIso();
+      $('settleNote').value = '';
+      const modeSel = $('settleMode');
+      modeSel.innerHTML = state.lists.paymentModes.map((mName) => `<option value="${esc(mName)}">${esc(term(mName))}</option>`).join('');
+      const defMode = pendingTxs[0].paymentMode || 'Cash';
+      if (state.lists.paymentModes.includes(defMode)) modeSel.value = defMode;
+
+      updateSettlePreview();
+      $('settleModal').classList.remove('hidden');
+      setTimeout(() => { $('settleAmount').focus(); $('settleAmount').select(); }, 80);
     });
+  }
+
+  function updateSettlePreview() {
+    if (!settleContext || !$('settlePreviewStrip')) return;
+    const payAmt = round2(num($('settleAmount').value));
+    const max = settleContext.maxTotal;
+    const rem = round2(max - payAmt);
+    const mode = $('settleMode').value || 'Cash';
+    const m = computeMetrics();
+    const avail = (m.byMode[mode] && m.byMode[mode].fundsInHand) || 0;
+    const shortWarn = payAmt > avail && payAmt > 0 ? `<div class="settle-warn-line">⚠️ ${esc(term(mode))} balance is ${fmt(avail)}</div>` : '';
+    const overWarn = payAmt > max + 0.009 ? `<div class="settle-warn-line">⚠️ Exceeds pending amount (${fmt(max)})</div>` : '';
+    $('settlePreviewStrip').innerHTML = `
+      <div class="settle-prev-grid">
+        <div><small>Paying now</small><strong style="color:var(--inc)">${fmt(Math.max(0, payAmt))}</strong></div>
+        <div><small>Remaining due</small><strong style="color:${rem > 0 ? 'var(--pend)' : 'var(--inc)'}">${fmt(Math.max(0, rem))}</strong></div>
+      </div>
+      ${shortWarn}${overWarn}
+    `;
+  }
+
+  async function handleConfirmSettle(e) {
+    e.preventDefault();
+    if (!settleContext) return;
+    const payAmt = round2(num($('settleAmount').value));
+    const max = settleContext.maxTotal;
+    if (payAmt <= 0) { showToast('Enter a valid amount to pay.'); return; }
+    if (payAmt > max + 0.009) { showToast(`Amount cannot exceed pending ${fmt(max)}.`); return; }
+
+    const mode = $('settleMode').value || 'Cash';
+    const settleDate = $('settleDate').value || todayIso();
+    const noteExtra = $('settleNote').value.trim();
+
+    const btn = $('confirmSettleBtn');
+    btn.disabled = true;
+    try {
+      const mLow = String(settleContext.member || '').trim().toLowerCase();
+      const pendingTxs = state.transactions
+        .filter((tx) => settleContext.txIds.includes(tx.id) && tx.status === 'Pending')
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')) || String(a.id || '').localeCompare(String(b.id || '')));
+
+      let leftToPay = payAmt;
+      const syncOps = [];
+      let splitCount = 0;
+      let settledCount = 0;
+
+      for (const tx of pendingTxs) {
+        if (leftToPay <= 0.009) break;
+        const origAmt = round2(num(tx.expense || tx.amount));
+        if (origAmt <= 0) continue;
+        const cleanOrigNote = stripClientTag(tx.notes);
+
+        if (leftToPay + 0.009 >= origAmt) {
+          // Fully settle this transaction
+          tx.status = 'Settled';
+          tx.paymentMode = mode;
+          const stamp = noteExtra ? `Reimbursed on ${settleDate}: ${noteExtra}` : `Reimbursed on ${settleDate}`;
+          if (noteExtra || tx.paymentMode) {
+            tx.notes = cleanOrigNote ? `${cleanOrigNote}\n${stamp}` : stamp;
+          }
+          tx.updatedAt = new Date().toISOString();
+          syncOps.push({ action: 'updateTransaction', transaction: { ...tx } });
+          leftToPay = round2(leftToPay - origAmt);
+          settledCount++;
+        } else {
+          // Partial settle: split into Paid (Settled) + Remaining Balance (Pending)
+          const paidPart = round2(leftToPay);
+          const remPart = round2(origAmt - paidPart);
+          const origDesc = String(tx.description || '').trim() || (tx.category || 'Expense');
+          const origMode = tx.paymentMode || 'Cash';
+
+          tx.expense = paidPart;
+          tx.income = 0;
+          tx.status = 'Settled';
+          tx.paymentMode = mode;
+          const paidNote = `Partial reimbursement: ${fmt(paidPart)} of ${fmt(origAmt)} on ${settleDate}${noteExtra ? ' (' + noteExtra + ')' : ''}`;
+          tx.notes = cleanOrigNote ? `${cleanOrigNote}\n${paidNote}` : paidNote;
+          tx.updatedAt = new Date().toISOString();
+          syncOps.push({ action: 'updateTransaction', transaction: { ...tx } });
+
+          const balTx = {
+            id: nextId('TXN-', state.transactions, 4),
+            clientId: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+            date: tx.date || settleDate,
+            type: 'Expense',
+            event: tx.event || 'General Fund',
+            category: tx.category || 'Other Expense',
+            description: origDesc.includes('(Balance)') ? origDesc : `${origDesc} (Balance)`,
+            tags: tx.tags || '',
+            paidBy: tx.paidBy || settleContext.member,
+            paymentMode: origMode,
+            income: 0,
+            expense: remPart,
+            billRef: tx.billRef || '',
+            billPhotoUrl: tx.billPhotoUrl || '',
+            status: 'Pending',
+            notes: `Balance remaining from ${tx.id} (${fmt(paidPart)} of ${fmt(origAmt)} reimbursed on ${settleDate})`,
+            updatedAt: new Date().toISOString()
+          };
+          state.transactions.push(balTx);
+          syncOps.push({ action: 'addTransaction', transaction: { ...balTx } });
+          leftToPay = 0;
+          splitCount++;
+        }
+      }
+
+      saveState();
+      $('settleModal').classList.add('hidden');
+      renderAll();
+
+      const msg = splitCount
+        ? `Reimbursed ${fmt(payAmt)} ✓ (${fmt(round2(max - payAmt))} still Pending)`
+        : `Settled ${fmt(payAmt)} (${settledCount} bill${settledCount > 1 ? 's' : ''}) ✓`;
+
+      if (!isLiveConfigured()) {
+        showToast(msg, 3800);
+      } else if (!navigator.onLine) {
+        for (const op of syncOps) queueOutbox(op);
+        showToast(t('queuedOffline'), 3800);
+      } else {
+        setSyncBadge('syncing', t('syncing'));
+        let lastData = null;
+        let failed = false;
+        for (let i = 0; i < syncOps.length; i++) {
+          const res = await apiPost(syncOps[i]);
+          if (!res.ok) {
+            for (let j = i; j < syncOps.length; j++) queueOutbox(syncOps[j]);
+            failed = true;
+            showToast('Sync error: ' + (res.error || 'Queued offline'), 4500);
+            break;
+          }
+          if (res.data) lastData = res.data;
+        }
+        if (!failed && lastData) applyRemoteData(lastData);
+        updateSyncUI();
+        renderAll();
+        if (!failed) showToast(msg, 3800);
+      }
+      settleContext = null;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function handleMarkSettled(member, specificIds = null) {
+    openSettleModal(member, Array.isArray(specificIds) && specificIds.length === 1 ? specificIds[0] : null);
   }
 
   async function syncWrite(payload, localMsg) {
@@ -3191,6 +3390,19 @@
     $('addBudgetBtn').addEventListener('click', () => openBudgetModal(null));
     if ($('allocateCashBtn')) $('allocateCashBtn').addEventListener('click', openAllocateModal);
     if ($('allocateForm')) $('allocateForm').addEventListener('submit', handleSaveAllocation);
+    if ($('settleForm')) $('settleForm').addEventListener('submit', handleConfirmSettle);
+    if ($('settleAmount')) $('settleAmount').addEventListener('input', updateSettlePreview);
+    if ($('settleMode')) $('settleMode').addEventListener('change', updateSettlePreview);
+    if ($('settleFullBtn')) $('settleFullBtn').addEventListener('click', () => {
+      if (!settleContext) return;
+      $('settleAmount').value = settleContext.maxTotal;
+      updateSettlePreview();
+    });
+    if ($('settleHalfBtn')) $('settleHalfBtn').addEventListener('click', () => {
+      if (!settleContext) return;
+      $('settleAmount').value = round2(settleContext.maxTotal / 2);
+      updateSettlePreview();
+    });
     $('addDonationBtn').addEventListener('click', () => {
       openTxModal('Income');
       setTimeout(() => {
