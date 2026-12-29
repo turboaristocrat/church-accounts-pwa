@@ -87,7 +87,8 @@
       navDashboard: 'Dashboard',
       navHome: 'Home',
       navTransactions: 'Ledger',
-      navBudget: 'Budget',
+      navBudget: 'Funds / Budget',
+      navBudgetShort: 'Funds/Budget',
       navPeople: 'Donors & Dues',
       navPeopleShort: 'Donors',
       subReimburse: 'Reimbursements (Dues)',
@@ -346,7 +347,8 @@
       navDashboard: 'ഡാഷ്‌ബോർഡ്',
       navHome: 'ഹോം',
       navTransactions: 'വരവ്-ചെലവ്',
-      navBudget: 'ബജറ്റ്',
+      navBudget: 'ഫണ്ട്സ് / ബജറ്റ്',
+      navBudgetShort: 'ഫണ്ട്/ബജറ്റ്',
       navPeople: 'ദാതാക്കളും ബാക്കിയും',
       navPeopleShort: 'ദാതാക്കൾ',
       subReimburse: 'തിരികെ നൽകാൻ (Dues)',
@@ -638,7 +640,7 @@
   let activeCatListType = 'expenseCategory';
   let pendingPhotoFile = null;
   let activeDetailTxId = '';
-  let activeBudgetSubTab = 'budgets';
+  let activeBudgetSubTab = 'funds';
   let activeFundDetailName = '';
   let fundDetailFilter = 'all';
   let scanOnPick = false;
