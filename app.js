@@ -1689,15 +1689,19 @@
       });
     }
 
+    const normKey = (v) => String(v || '').trim().toLowerCase();
     let totalPlanned = 0, totalActual = 0;
     const enriched = state.budgets.map((b) => {
-      const actual = state.transactions
-        .filter((tx) => tx.type === 'Expense' && tx.event === b.event && tx.category === b.category)
-        .reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
+      const bEv = normKey(b.event || 'General Fund');
+      const bCat = normKey(b.category);
+      const matchedTxs = state.transactions
+        .filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && normKey(tx.event || 'General Fund') === bEv && normKey(tx.category) === bCat)
+        .sort((a, bb) => String(bb.date || '').localeCompare(String(a.date || '')) || String(bb.id || '').localeCompare(String(a.id || '')));
+      const actual = matchedTxs.reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
       const est = num(b.estimated);
       totalPlanned += est;
       totalActual += actual;
-      return { ...b, est, actual, variance: est - actual };
+      return { ...b, est, actual, variance: est - actual, matchedTxs };
     });
 
     const overallRem = totalPlanned - totalActual;
@@ -1740,6 +1744,47 @@
         const pct = b.est > 0 ? Math.round((b.actual / b.est) * 100) : 0;
         const cls = pct > 100 ? 'over' : (pct >= 80 ? 'warn' : 'ok');
         const isOver = b.variance < 0;
+        const bEvKey = normKey(b.event || 'General Fund');
+        const bCatKey = normKey(b.category);
+        let hintHtml = '';
+        if (!b.matchedTxs.length) {
+          const otherExps = state.transactions.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && normKey(tx.event || 'General Fund') === bEvKey && normKey(tx.category) !== bCatKey);
+          if (otherExps.length) {
+            const byCat = {};
+            for (const o of otherExps) {
+              const cn = o.category || 'Other Expense';
+              byCat[cn] = (byCat[cn] || 0) + num(o.expense || o.amount);
+            }
+            const catList = Object.entries(byCat).map(([cn, amt]) => `<strong>${esc(term(cn))}</strong> (${fmt(amt)})`).join(', ');
+            hintHtml = `<div class="bud-mismatch-hint">No expenses under <em>${esc(term(b.category))}</em>. This fund has expenses in: ${catList}.</div>`;
+          }
+        }
+        const txDetailsHtml = b.matchedTxs.length ? `
+          <details class="bud-tx-acc">
+            <summary class="bud-tx-sum">
+              <span>${b.matchedTxs.length} matching expense${b.matchedTxs.length > 1 ? 's' : ''}</span>
+              <span class="bud-tx-chev">▾</span>
+            </summary>
+            <div class="bud-tx-list">
+              ${b.matchedTxs.map((tx) => `
+                <div class="settle-tx-row" data-tx-id="${esc(tx.id)}">
+                  <div class="settle-tx-main">
+                    <div class="settle-tx-title">${esc(tx.description || term(tx.category) || '—')}</div>
+                    <div class="settle-tx-meta">
+                      <span>${esc(tx.date || '—')}</span>
+                      ${tx.paidBy ? `<span>• ${esc(tx.paidBy)}</span>` : ''}
+                      ${tx.status === 'Pending' ? `<span class="settle-st-pill pending">${esc(t('pending'))}</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="settle-tx-right">
+                    <span class="settle-tx-amt" style="color:var(--exp)">${fmt(num(tx.expense || tx.amount))}</span>
+                    <span class="settle-row-chev">›</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </details>
+        ` : hintHtml;
         return `
           <div class="bud-card ${isSingle ? 'is-single' : ''} ${isOver ? 'over' : ''}">
             <div class="bud-card-top">
@@ -1761,18 +1806,19 @@
                 <button type="button" class="btn-primary" data-exp-bud-ev="${esc(b.event)}" data-exp-bud-cat="${esc(b.category)}">${esc(t('addExpenseShort'))}</button>
               </div>
             </div>
+            ${txDetailsHtml}
           </div>
         `;
       }).join('');
       const gVar = gEst - gAct;
       const gPct = gEst > 0 ? Math.round((gAct / gEst) * 100) : 0;
       const openFundForBud = state.settings.opening_fund || state.lists.events[0] || 'General Fund';
-      const gOpen = (ev === openFundForBud) ? (num(state.settings.opening_cash) + num(state.settings.opening_gpay) + num(state.settings.opening_bank)) : 0;
+      const gOpen = (normKey(ev) === normKey(openFundForBud)) ? (num(state.settings.opening_cash) + num(state.settings.opening_gpay) + num(state.settings.opening_bank)) : 0;
       const gFunded = gOpen + state.transactions
-        .filter((tx) => tx.type === 'Income' && tx.event === ev)
+        .filter((tx) => tx.type === 'Income' && normKey(tx.event || 'General Fund') === normKey(ev))
         .reduce((s, tx) => s + num(tx.income || tx.amount), 0)
         - state.transactions
-        .filter((tx) => isTransferTx(tx) && tx.type === 'Expense' && tx.event === ev)
+        .filter((tx) => isTransferTx(tx) && tx.type === 'Expense' && normKey(tx.event || 'General Fund') === normKey(ev))
         .reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
       const fundedPill = gFunded > 0 ? `<span class="bud-funded-pill">${esc(t('allocatedLbl'))}: ${fmt(gFunded)}</span>` : '';
       const groupSummary = isSingle
@@ -1782,7 +1828,7 @@
         <div class="card budget-group ${isSingle ? 'is-single-group' : ''}">
           <div class="bud-group-head">
             <div class="bud-group-title-wrap">
-              <h3>${esc(term(ev))}</h3>
+              <button type="button" class="bud-fund-link" data-bud-open-fund="${esc(ev)}" title="Open Fund details">${esc(term(ev))} <span>›</span></button>
               ${fundedPill}
             </div>
             ${groupSummary}
@@ -1791,6 +1837,16 @@
         </div>
       `;
     }).join('');
+
+    $('budgetGroups').querySelectorAll('[data-bud-open-fund]').forEach((btn) => {
+      btn.addEventListener('click', () => openFundDetail(btn.getAttribute('data-bud-open-fund')));
+    });
+    $('budgetGroups').querySelectorAll('.settle-tx-row[data-tx-id]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const tx = state.transactions.find((x) => x.id === row.getAttribute('data-tx-id'));
+        if (tx) openTxDetailModal(tx);
+      });
+    });
 
     $('budgetGroups').querySelectorAll('[data-edit-bud]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2016,7 +2072,7 @@
         </div>
         <div class="fund-bud-list">
           ${st.budgetRows.map((b) => {
-            const act = st.txs.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && tx.category === b.category).reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
+            const act = st.txs.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && String(tx.category || '').trim().toLowerCase() === String(b.category || '').trim().toLowerCase()).reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
             const est = num(b.estimated);
             const rem = est - act;
             const p = est > 0 ? Math.round((act / est) * 100) : 0;

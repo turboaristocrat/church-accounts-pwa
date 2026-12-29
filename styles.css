@@ -607,6 +607,56 @@ body { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
   flex-wrap: wrap;
 }
 .bud-group-head h3 { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--text); }
+.bud-fund-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bud-fund-link span { color: var(--text-subtle); font-size: 18px; line-height: 1; }
+.bud-fund-link:hover { color: var(--inc); }
+.bud-tx-acc {
+  margin-top: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.bud-tx-sum {
+  list-style: none;
+  cursor: pointer;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface-soft);
+  user-select: none;
+}
+.bud-tx-sum::-webkit-details-marker { display: none; }
+.bud-tx-sum:hover { color: var(--text); }
+.bud-tx-acc[open] .bud-tx-sum { border-bottom: 1px solid var(--border); }
+.bud-tx-acc[open] .bud-tx-chev { transform: rotate(180deg); }
+.bud-tx-chev { transition: transform 0.15s ease; }
+.bud-tx-list .settle-tx-row { padding: 8px 11px; }
+.bud-mismatch-hint {
+  font-size: 11.5px;
+  color: var(--pend);
+  background: var(--pend-bg);
+  border: 1px solid var(--pend-border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  line-height: 1.45;
+}
 .bud-funded-pill {
   font-size: 11.5px;
   font-weight: 600;
