@@ -218,6 +218,12 @@
       moreOptions: '+ More details (Fund, Tags, Bill photo, Notes)',
       takeUploadPhoto: 'Snap / Choose Photo',
       notes: 'Notes (Optional)',
+      txDetailsTitle: 'Transaction Details',
+      close: 'Close',
+      openBillPhoto: 'Open Bill Photo ↗',
+      txIdLabel: 'Ref ID',
+      tagsShort: 'Tags',
+      notesShort: 'Notes / Item Breakdown',
       delete: 'Delete',
       cancel: 'Cancel',
       save: 'Save',
@@ -451,6 +457,12 @@
       moreOptions: '+ കൂടുതൽ വിവരങ്ങൾ (ഫണ്ട്, ടാഗ്, ബിൽ, നോട്ട്)',
       takeUploadPhoto: 'ഫോട്ടോ എടുക്കാം / തിരഞ്ഞെടുക്കാം',
       notes: 'കുറിപ്പുകൾ (ഐച്ഛികം)',
+      txDetailsTitle: 'ഇടപാട് വിവരങ്ങൾ',
+      close: 'അടയ്ക്കുക',
+      openBillPhoto: 'ബിൽ ഫോട്ടോ തുറക്കുക ↗',
+      txIdLabel: 'റഫറൻസ് ID',
+      tagsShort: 'ടാഗുകൾ',
+      notesShort: 'കുറിപ്പുകൾ / വിശദാംശങ്ങൾ',
       delete: 'ഡിലീറ്റ്',
       cancel: 'റദ്ദാക്കുക',
       save: 'സേവ് ചെയ്യുക',
@@ -585,6 +597,7 @@
   let currentTxType = 'Expense';
   let activeCatListType = 'expenseCategory';
   let pendingPhotoFile = null;
+  let activeDetailTxId = '';
   let scanOnPick = false;
   let pinPromptCallback = null;
   let deferredInstallPrompt = null;
@@ -1313,9 +1326,73 @@
     container.querySelectorAll('.tx-item').forEach((el) => {
       el.addEventListener('click', () => {
         const tx = state.transactions.find((x) => x.id === el.getAttribute('data-tx-id'));
-        if (tx) openTxModal(tx.type, tx);
+        if (tx) openTxDetailModal(tx);
       });
     });
+  }
+
+  function openTxDetailModal(tx) {
+    if (!tx) return;
+    activeDetailTxId = tx.id;
+    const isTr = isTransferTx(tx);
+    const isInc = tx.type === 'Income';
+    const amount = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
+    const sign = isTr ? '⇄ ' : (isInc ? '+' : '-');
+    const heroCls = isTr ? 'transfer' : (isInc ? 'inc' : 'exp');
+    const typeLbl = isTr ? t('internalTransferBadge') : (isInc ? t('income') : t('expense'));
+    const statusLbl = tx.status ? term(tx.status) : '—';
+    const tagList = splitTags(tx.tags);
+    const dFormatted = tx.date ? new Date(tx.date + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+
+    const row = (label, value, extraCls = '') => `
+      <div class="txd-field ${extraCls}">
+        <span class="txd-lbl">${esc(label)}</span>
+        <span class="txd-val">${value}</span>
+      </div>`;
+
+    $('txDetailBody').innerHTML = `
+      <div class="txd-hero ${heroCls}">
+        <div class="txd-badges">
+          <span class="txd-type-pill ${heroCls}">${esc(typeLbl)}</span>
+          ${tx.status ? `<span class="txd-status-pill">${esc(statusLbl)}</span>` : ''}
+        </div>
+        <div class="txd-amount ${heroCls}">${sign}${fmt(amount)}</div>
+        <div class="txd-title">${esc(tx.description || term(tx.category) || '—')}</div>
+      </div>
+
+      <div class="txd-grid">
+        ${row(t('date'), esc(dFormatted))}
+        ${row(t('category'), esc(term(tx.category) || '—'))}
+        ${row(t('event'), esc(term(tx.event) || '—'))}
+        ${row(t('paymentMode'), esc(term(tx.paymentMode) || '—'))}
+        ${row(t('paidBy'), esc(tx.paidBy || '—'))}
+        ${row(t('billRef'), esc(tx.billRef || '—'))}
+        ${row(t('txIdLabel'), `<span class="txd-mono">${esc(tx.id || '—')}</span>`)}
+      </div>
+
+      ${tagList.length ? `
+        <div class="txd-block">
+          <span class="txd-lbl">${esc(t('tagsShort'))}</span>
+          <div class="txd-tags">${tagList.map((tg) => `<span class="tag tag-event">#${esc(tg)}</span>`).join('')}</div>
+        </div>
+      ` : ''}
+
+      ${tx.notes ? `
+        <div class="txd-block">
+          <span class="txd-lbl">${esc(t('notesShort'))}</span>
+          <div class="txd-notes">${esc(tx.notes)}</div>
+        </div>
+      ` : ''}
+
+      ${tx.billPhotoUrl ? `
+        <div class="txd-block">
+          <span class="txd-lbl">${esc(t('billPhoto'))}</span>
+          <a href="${esc(tx.billPhotoUrl)}" target="_blank" rel="noopener" class="btn-secondary txd-photo-link">📎 ${esc(t('openBillPhoto'))}</a>
+        </div>
+      ` : ''}
+    `;
+
+    $('txDetailModal').classList.remove('hidden');
   }
 
   function renderBudgets() {
@@ -1866,14 +1943,19 @@
     }
   }
 
-  async function handleDeleteTx() {
-    const id = $('txId').value.trim();
+  async function deleteTxById(id) {
     if (!id || !confirm(t('confirmDelete'))) return;
     state.transactions = state.transactions.filter((x) => x.id !== id);
     saveState();
     $('txModal').classList.add('hidden');
+    if ($('txDetailModal')) $('txDetailModal').classList.add('hidden');
+    activeDetailTxId = '';
     renderAll();
     await syncWrite({ action: 'deleteTransaction', id }, t('deleted'));
+  }
+
+  async function handleDeleteTx() {
+    await deleteTxById($('txId').value.trim());
   }
 
   // -------------------------------------------------------------------------
@@ -2549,6 +2631,19 @@
 
     $('txForm').addEventListener('submit', handleSaveTx);
     $('deleteTxBtn').addEventListener('click', handleDeleteTx);
+    if ($('detailEditTxBtn')) {
+      $('detailEditTxBtn').addEventListener('click', () => {
+        const tx = state.transactions.find((x) => x.id === activeDetailTxId);
+        $('txDetailModal').classList.add('hidden');
+        if (tx) openTxModal(tx.type, tx);
+      });
+    }
+    if ($('detailDeleteTxBtn')) {
+      $('detailDeleteTxBtn').addEventListener('click', () => {
+        const id = activeDetailTxId;
+        requireEditAccess(() => deleteTxById(id));
+      });
+    }
     $('budgetForm').addEventListener('submit', handleSaveBudgetItem);
     $('deleteBudBtn').addEventListener('click', handleDeleteBudgetItem);
     $('settingsForm').addEventListener('submit', handleSaveSettings);
