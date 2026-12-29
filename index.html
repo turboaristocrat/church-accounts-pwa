@@ -564,7 +564,10 @@
           <label class="field">
             <span class="label-row">
               <span data-i18n="driveFolderUrl">Google Drive Folder Link for Bill Photos</span>
-              <a id="openDriveFolderLink" class="inline-link-btn hidden" href="#" target="_blank" rel="noopener" data-i18n="openFolder">Open Folder ↗</a>
+              <span style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <button id="moveBillsBtn" type="button" class="inline-link-btn hidden" style="background:none;border:none;padding:0;cursor:pointer;font-family:inherit" data-i18n="moveOldBills">⇄ Move Old Bills Here</button>
+                <a id="openDriveFolderLink" class="inline-link-btn hidden" href="#" target="_blank" rel="noopener" data-i18n="openFolder">Open Folder ↗</a>
+              </span>
             </span>
             <input id="setDriveFolder" type="text" class="input" data-i18n-placeholder="driveFolderPlaceholder" placeholder="https://drive.google.com/drive/folders/... (leave blank to auto-create)" />
           </label>

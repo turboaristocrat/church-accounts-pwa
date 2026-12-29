@@ -179,8 +179,21 @@ function doPost(e) {
     }
 
     if (action === 'uploadBillPhoto') {
-      var uploaded = uploadBillPhoto_(body.base64 || '', body.mimeType || 'image/jpeg', body.fileName || '');
+      var uploaded = uploadBillPhoto_(body.base64 || '', body.mimeType || 'image/jpeg', body.fileName || '', body.folderId || '');
       return jsonOut({ ok: true, file: uploaded });
+    }
+
+    if (action === 'moveBillsToFolder') {
+      var movedRes = moveBillsToFolder_(body.folderId || '');
+      return jsonOut({
+        ok: true,
+        folderId: movedRes.folderId,
+        folderName: movedRes.folderName,
+        moved: movedRes.moved,
+        alreadyInFolder: movedRes.alreadyInFolder,
+        failed: movedRes.failed,
+        errors: movedRes.errors
+      });
     }
 
     return jsonOut({ ok: false, error: 'Unknown POST action: ' + action });
@@ -783,6 +796,15 @@ function saveBudgetRows_(budgets) {
 // ---------------------------------------------------------------------------
 // Settings Write Handler
 // ---------------------------------------------------------------------------
+function findSettingRow_(sh, key, fallbackRow) {
+  var lastR = Math.max(sh.getLastRow(), fallbackRow);
+  var keys = sh.getRange(1, 1, lastR, 1).getValues();
+  for (var i = 0; i < keys.length; i++) {
+    if (String(keys[i][0] || '').trim() === key) return i + 1;
+  }
+  return fallbackRow;
+}
+
 function saveSettings_(s) {
   var sh = getSheet_(SHEET_NAMES.SETTINGS);
   var keyRows = {
@@ -811,12 +833,14 @@ function saveSettings_(s) {
       if (k === 'opening_cash' || k === 'opening_gpay' || k === 'opening_bank') val = num_(val);
       else if (k === 'require_pin_for_view') val = (val === true || String(val).toUpperCase() === 'YES') ? 'YES' : 'NO';
       else if (k === 'drive_folder_id') val = extractDriveFolderId_(val);
-      else if (k === 'opening_fund') sh.getRange(21, 1).setValue('opening_fund');
-      sh.getRange(keyRows[k], 2).setValue(val);
+      var targetRow = findSettingRow_(sh, k, keyRows[k]);
+      if (k === 'opening_fund' || k === 'drive_folder_id') sh.getRange(targetRow, 1).setValue(k);
+      sh.getRange(targetRow, 2).setValue(val);
     }
   }
   if (Object.prototype.hasOwnProperty.call(s, 'new_committee_pin') && s.new_committee_pin !== undefined) {
-    sh.getRange(17, 2).setValue(String(s.new_committee_pin).trim());
+    var pinRow = findSettingRow_(sh, 'committee_pin', 17);
+    sh.getRange(pinRow, 2).setValue(String(s.new_committee_pin).trim());
   }
 }
 
@@ -833,19 +857,48 @@ function extractDriveFolderId_(raw) {
   return s;
 }
 
-function getOrCreateBillsFolder_() {
+function extractDriveFileId_(raw) {
+  var s = String(raw || '').trim();
+  if (!s) return '';
+  var m = s.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (m) return m[1];
+  var m2 = s.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if (m2) return m2[1];
+  var q = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (q) return q[1];
+  return '';
+}
+
+function getOrCreateBillsFolder_(overrideRaw) {
   var sh = getSheet_(SHEET_NAMES.SETTINGS);
-  var folderId = extractDriveFolderId_(sh.getRange(19, 2).getValue());
+  var row = findSettingRow_(sh, 'drive_folder_id', 19);
+  var sheetVal = extractDriveFolderId_(sh.getRange(row, 2).getValue());
+  var overrideVal = extractDriveFolderId_(overrideRaw);
+  var folderId = sheetVal || overrideVal;
+
   if (folderId) {
-    try { return DriveApp.getFolderById(folderId); } catch (e) {}
+    var targetFolder;
+    try {
+      targetFolder = DriveApp.getFolderById(folderId);
+    } catch (e) {
+      throw new Error('Cannot access Google Drive folder (' + folderId + '). Check the folder link and sharing permission. Details: ' + (e && e.message ? e.message : e));
+    }
+    if (!sheetVal && overrideVal) {
+      sh.getRange(row, 1).setValue('drive_folder_id');
+      sh.getRange(row, 2).setValue(folderId);
+    }
+    return targetFolder;
   }
+
+  // Only auto-create when NO folder is configured at all
   var ssName = getSS_().getName() || 'Church Accounts';
   var folder = DriveApp.createFolder(ssName + ' - Bill Photos');
-  sh.getRange(19, 2).setValue(folder.getId());
+  sh.getRange(row, 1).setValue('drive_folder_id');
+  sh.getRange(row, 2).setValue(folder.getId());
   return folder;
 }
 
-function uploadBillPhoto_(base64Data, mimeType, fileName) {
+function uploadBillPhoto_(base64Data, mimeType, fileName, overrideFolderRaw) {
   if (!base64Data) throw new Error('Empty image data.');
   var cleanB64 = String(base64Data);
   var commaIdx = cleanB64.indexOf(',');
@@ -855,10 +908,77 @@ function uploadBillPhoto_(base64Data, mimeType, fileName) {
   var safeName = String(fileName || ('Bill_' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyyMMdd_HHmmss') + '.jpg'))
     .replace(/[^a-zA-Z0-9._-]/g, '_');
   var blob = Utilities.newBlob(bytes, mimeType || 'image/jpeg', safeName);
-  var folder = getOrCreateBillsFolder_();
+  var folder = getOrCreateBillsFolder_(overrideFolderRaw);
   var file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  return { fileId: file.getId(), name: file.getName(), url: file.getUrl() };
+  return {
+    fileId: file.getId(),
+    name: file.getName(),
+    url: file.getUrl(),
+    folderId: folder.getId(),
+    folderName: folder.getName()
+  };
+}
+
+// Safely MOVE existing uploaded bill photos into the configured folder (file IDs & links stay 100% intact!)
+function moveBillsToFolder_(overrideFolderRaw) {
+  var sh = getSheet_(SHEET_NAMES.SETTINGS);
+  var row = findSettingRow_(sh, 'drive_folder_id', 19);
+  var folderId = extractDriveFolderId_(overrideFolderRaw) || extractDriveFolderId_(sh.getRange(row, 2).getValue());
+  if (!folderId) throw new Error('Set a Google Drive folder link in Settings first.');
+
+  var targetFolder = DriveApp.getFolderById(folderId);
+  var targetId = targetFolder.getId();
+  sh.getRange(row, 1).setValue('drive_folder_id');
+  sh.getRange(row, 2).setValue(targetId);
+
+  var txSh = getSheet_(SHEET_NAMES.TRANSACTIONS);
+  var lastRow = txSh.getLastRow();
+  var urls = lastRow >= 3 ? txSh.getRange(3, 12, lastRow - 2, 1).getValues() : [];
+  var seen = {};
+  var moved = 0, alreadyInFolder = 0, failed = 0;
+  var errors = [];
+
+  for (var i = 0; i < urls.length; i++) {
+    var fid = extractDriveFileId_(urls[i][0]);
+    if (!fid || seen[fid]) continue;
+    seen[fid] = true;
+    try {
+      var file = DriveApp.getFileById(fid);
+      var parents = file.getParents();
+      var inTarget = false;
+      while (parents.hasNext()) {
+        if (parents.next().getId() === targetId) { inTarget = true; break; }
+      }
+      if (inTarget) {
+        alreadyInFolder++;
+      } else {
+        file.moveTo(targetFolder);
+        moved++;
+      }
+    } catch (e) {
+      failed++;
+      errors.push(fid + ': ' + (e && e.message ? e.message : e));
+    }
+  }
+
+  return {
+    folderId: targetId,
+    folderName: targetFolder.getName(),
+    moved: moved,
+    alreadyInFolder: alreadyInFolder,
+    failed: failed,
+    errors: errors
+  };
+}
+
+// One-click helper to run directly from Apps Script editor
+function moveExistingBillsToFolder() {
+  var res = moveBillsToFolder_('');
+  Logger.log('Target folder: ' + res.folderName + ' (' + res.folderId + ')');
+  Logger.log('Moved: ' + res.moved + ' | Already in folder: ' + res.alreadyInFolder + ' | Failed: ' + res.failed);
+  if (res.errors && res.errors.length) Logger.log('Errors: ' + res.errors.join('; '));
+  return res;
 }
 
 // ---------------------------------------------------------------------------

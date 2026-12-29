@@ -236,6 +236,7 @@
       driveFolderUrl: 'Google Drive Folder Link for Bill Photos',
       driveFolderPlaceholder: 'https://drive.google.com/drive/folders/... (blank = auto-create)',
       openFolder: 'Open Folder ↗',
+      moveOldBills: '⇄ Move Old Bills Here',
       connectSync: 'Connect & Sync',
       disconnect: 'Local Only',
       orgDetails: 'Church & Report Details',
@@ -475,6 +476,7 @@
       driveFolderUrl: 'ബിൽ ഫോട്ടോകൾ സേവ് ചെയ്യാനുള്ള Google Drive ഫോൾഡർ ലിങ്ക്',
       driveFolderPlaceholder: 'https://drive.google.com/drive/folders/... (ഒഴിച്ചിട്ടാൽ തനിയെ ഉണ്ടാക്കും)',
       openFolder: 'ഫോൾഡർ തുറക്കുക ↗',
+      moveOldBills: '⇄ പഴയ ബില്ലുകൾ മാറ്റുക',
       connectSync: 'കണക്ട് & സിങ്ക്',
       disconnect: 'ലോക്കൽ മാത്രം',
       orgDetails: 'പള്ളി & റിപ്പോർട്ട് വിവരങ്ങൾ',
@@ -2098,10 +2100,13 @@
           action: 'uploadBillPhoto',
           base64: pendingPhotoFile.base64,
           mimeType: pendingPhotoFile.mimeType,
-          fileName: ($('txBillRef').value.trim() ? `Bill_${$('txBillRef').value.trim()}_` : 'Bill_') + pendingPhotoFile.fileName
+          fileName: ($('txBillRef').value.trim() ? `Bill_${$('txBillRef').value.trim()}_` : 'Bill_') + pendingPhotoFile.fileName,
+          folderId: extractDriveFolderId(state.settings.drive_folder_id || '')
         });
-        if (up.ok && up.file?.url) photoUrl = up.file.url;
-        else showToast('Photo upload failed: ' + (up.error || ''), 3400);
+        if (up.ok && up.file?.url) {
+          photoUrl = up.file.url;
+          if (up.file.folderName) $('photoStatus').textContent = `Uploaded to "${up.file.folderName}" ✓`;
+        } else showToast('Photo upload failed: ' + (up.error || ''), 4200);
       }
 
       const clientId = id ? '' : ('c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
@@ -2482,13 +2487,19 @@
 
   function updateDriveFolderLink(raw) {
     const link = $('openDriveFolderLink');
-    if (!link) return;
+    const moveBtn = $('moveBillsBtn');
     const id = extractDriveFolderId(raw);
-    if (id) {
-      link.href = `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
-      link.classList.remove('hidden');
-    } else {
-      link.classList.add('hidden');
+    if (link) {
+      if (id) {
+        link.href = `https://drive.google.com/drive/folders/${encodeURIComponent(id)}`;
+        link.classList.remove('hidden');
+      } else {
+        link.classList.add('hidden');
+      }
+    }
+    if (moveBtn) {
+      if (id && isLiveConfigured()) moveBtn.classList.remove('hidden');
+      else moveBtn.classList.add('hidden');
     }
   }
 
@@ -2852,6 +2863,36 @@
     $('deleteBudBtn').addEventListener('click', handleDeleteBudgetItem);
     $('settingsForm').addEventListener('submit', handleSaveSettings);
     $('setDriveFolder').addEventListener('input', () => updateDriveFolderLink($('setDriveFolder').value));
+    if ($('moveBillsBtn')) {
+      $('moveBillsBtn').addEventListener('click', async () => {
+        const folderId = extractDriveFolderId($('setDriveFolder').value);
+        if (!folderId) { showToast('Paste a Google Drive folder link first.'); return; }
+        if (!isLiveConfigured() || !navigator.onLine) { showToast(t('offline')); return; }
+        if (!confirm('Move all existing uploaded bill photos into this Google Drive folder? (Existing links will NOT break.)')) return;
+        const btn = $('moveBillsBtn');
+        btn.disabled = true;
+        $('connMsg').textContent = 'Moving bill photos to folder...';
+        try {
+          const res = await apiPost({ action: 'moveBillsToFolder', folderId });
+          if (!res.ok) {
+            if (/unknown post action/i.test(String(res.error || ''))) {
+              throw new Error('Update Code.gs & deploy New version in Google Sheets first.');
+            }
+            throw new Error(res.error || 'Move failed');
+          }
+          state.settings.drive_folder_id = res.folderId || folderId;
+          saveState();
+          const summary = `Done ✓ Moved ${res.moved} photo(s) to "${res.folderName}" (${res.alreadyInFolder} already there${res.failed ? `, ${res.failed} failed` : ''}). Links unchanged!`;
+          $('connMsg').textContent = summary;
+          showToast(summary, 5200);
+        } catch (err) {
+          $('connMsg').textContent = '⚠️ ' + err.message;
+          showToast(err.message, 4800);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
 
     $('testSyncBtn').addEventListener('click', async () => {
       const url = $('cfgScriptUrl').value.trim();
