@@ -1095,6 +1095,48 @@ details.settle-acc[open] .settle-chev { transform: rotate(90deg); color: var(--t
 .settle-prev-grid small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-subtle); font-weight: 600; }
 .settle-prev-grid strong { display: block; font-size: 15px; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .settle-warn-line { font-size: 11px; color: var(--pend); font-weight: 600; text-align: center; margin-top: 6px; }
+
+/* Clickable Mode Cards & Balance Breakdown Modal */
+.mode-card-clickable { cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.mode-card-clickable:hover { border-color: var(--brand); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06); }
+.mode-info-dot { color: var(--text-subtle); font-size: 14px; font-weight: 600; margin-left: 2px; }
+.mode-eq-strip {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mode-eq-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+@media (max-width: 480px) { .mode-eq-grid { grid-template-columns: repeat(2, 1fr); } }
+.mode-eq-grid small { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-subtle); }
+.mode-eq-grid strong { display: block; font-size: 14px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.mode-eq-total { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; }
+.mode-eq-pend {
+  border-top: 1px dashed var(--border-strong);
+  padding-top: 7px;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mode-tx-box {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+}
+.mode-tx-box .settle-tx-row { padding-left: 14px; }
 .settings-box { background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .settings-box h3 { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text); }
 

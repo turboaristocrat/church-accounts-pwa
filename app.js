@@ -1321,12 +1321,15 @@
     }
 
     $('modeGrid').innerHTML = Object.values(m.byMode).map((md) => `
-      <div class="mode-card">
-        <div class="mode-name">${esc(term(md.mode))}</div>
+      <div class="mode-card mode-card-clickable" data-mode-card="${esc(md.mode)}" title="Tap to see exact breakdown">
+        <div class="mode-name">${esc(term(md.mode))} <span class="mode-info-dot">›</span></div>
         <div class="mode-amt">${fmt(md.fundsInHand)}</div>
         ${md.pendingExp > 0 ? `<div class="mode-pend">${esc(t('pending'))}: ${fmt(md.pendingExp)}</div>` : ''}
       </div>
     `).join('');
+    $('modeGrid').querySelectorAll('[data-mode-card]').forEach((card) => {
+      card.addEventListener('click', () => openModeDetailModal(card.getAttribute('data-mode-card')));
+    });
 
     const maxEv = Math.max(1, ...txEvList.map((e) => Math.max(e.income, e.expense)));
     $('eventChartWrap').innerHTML = !txEvList.length
@@ -1367,6 +1370,94 @@
       ? `<div class="empty-state"><div class="empty-icon">📒</div><strong>${esc(t('emptyTxTitle'))}</strong><p>${esc(t('emptyTxSub'))}</p></div>`
       : recent.map(renderTxItemHtml).join('');
     bindTxClicks($('recentTxList'));
+  }
+
+  function openModeDetailModal(modeName) {
+    const m = computeMetrics();
+    const md = m.byMode[modeName] || { mode: modeName, opening: 0, income: 0, settledExp: 0, pendingExp: 0, fundsInHand: 0 };
+    const afterPend = round2(md.fundsInHand - md.pendingExp);
+    $('modeDetailTitle').textContent = `${term(modeName)} — Breakdown`;
+
+    const modeTxs = state.transactions
+      .filter((tx) => !isTransferTx(tx) && (tx.paymentMode || 'Cash') === modeName)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
+
+    const activeTxs = modeTxs.filter((tx) => tx.type === 'Income' || tx.status !== 'Pending');
+    const pendingTxs = modeTxs.filter((tx) => tx.type === 'Expense' && tx.status === 'Pending');
+
+    const txRow = (tx, isPend = false) => {
+      const isInc = tx.type === 'Income';
+      const amt = isInc ? num(tx.income || tx.amount) : num(tx.expense || tx.amount);
+      return `
+        <div class="settle-tx-row mode-tx-row" data-tx-id="${esc(tx.id)}">
+          <div class="settle-tx-main">
+            <div class="settle-tx-title">${esc(tx.description || term(tx.category) || '—')}</div>
+            <div class="settle-tx-meta">
+              <span>${esc(tx.date || '—')}</span>
+              <span>• ${esc(term(tx.event || 'General Fund'))}</span>
+              ${tx.paidBy ? `<span>• ${esc(tx.paidBy)}</span>` : ''}
+              ${isPend ? `<span class="settle-st-pill pending">${esc(t('pending'))}</span>` : ''}
+            </div>
+          </div>
+          <div class="settle-tx-right">
+            <span class="settle-tx-amt ${isInc ? 'inc-color' : ''}" style="${!isInc && !isPend ? 'color:var(--exp)' : ''}">${isInc ? '+' : (isPend ? '' : '−')}${fmt(amt)}</span>
+            <span class="settle-row-chev">›</span>
+          </div>
+        </div>
+      `;
+    };
+
+    $('modeDetailBody').innerHTML = `
+      <div class="mode-eq-strip">
+        <div class="mode-eq-grid">
+          <div><small>${esc(t('openingPrefix'))}</small><strong>${fmt(md.opening)}</strong></div>
+          <div><small>+ ${esc(t('income'))}</small><strong style="color:var(--inc)">${fmt(md.income)}</strong></div>
+          <div><small>− ${esc(t('settled'))}</small><strong style="color:var(--exp)">${fmt(md.settledExp)}</strong></div>
+          <div class="mode-eq-total"><small>= In Hand</small><strong>${fmt(md.fundsInHand)}</strong></div>
+        </div>
+        ${md.pendingExp > 0 ? `
+          <div class="mode-eq-pend">
+            <span>Pending (not yet paid out): <strong>${fmt(md.pendingExp)}</strong></span>
+            <span>After paying: <strong style="color:${afterPend < 0 ? 'var(--exp)' : 'var(--inc)'}">${fmt(afterPend)}</strong></span>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="txd-block">
+        <span class="txd-lbl">Affects ${esc(term(modeName))} Balance (${activeTxs.length})</span>
+        <div class="mode-tx-box">
+          ${md.opening > 0 ? `
+            <div class="settle-tx-row" style="cursor:default;background:var(--surface-soft)">
+              <div class="settle-tx-main">
+                <div class="settle-tx-title">${esc(t('openingBal'))} (${esc(term(modeName))})</div>
+                <div class="settle-tx-meta"><span>From Settings → Opening Balances</span></div>
+              </div>
+              <div class="settle-tx-right"><span class="settle-tx-amt inc-color">+${fmt(md.opening)}</span></div>
+            </div>
+          ` : ''}
+          ${activeTxs.length ? activeTxs.map((tx) => txRow(tx, false)).join('') : (md.opening <= 0 ? `<div class="muted-note" style="padding:12px;text-align:center">No settled entries for ${esc(term(modeName))}.</div>` : '')}
+        </div>
+      </div>
+
+      ${pendingTxs.length ? `
+        <div class="txd-block">
+          <span class="txd-lbl">Pending Reimbursements — Not Deducted Yet (${pendingTxs.length})</span>
+          <div class="mode-tx-box">${pendingTxs.map((tx) => txRow(tx, true)).join('')}</div>
+        </div>
+      ` : ''}
+    `;
+
+    $('modeDetailBody').querySelectorAll('.mode-tx-row[data-tx-id]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const tx = state.transactions.find((x) => x.id === row.getAttribute('data-tx-id'));
+        if (tx) {
+          $('modeDetailModal').classList.add('hidden');
+          openTxDetailModal(tx);
+        }
+      });
+    });
+
+    $('modeDetailModal').classList.remove('hidden');
   }
 
   function renderLedger() {
@@ -3102,12 +3193,16 @@
 
         if (leftToPay + 0.009 >= origAmt) {
           // Fully settle this transaction
+          const origMode = tx.paymentMode || 'Cash';
+          const modeChanged = origMode.toLowerCase() !== mode.toLowerCase();
           tx.status = 'Settled';
           tx.paymentMode = mode;
-          const stamp = noteExtra ? `Reimbursed on ${settleDate}: ${noteExtra}` : `Reimbursed on ${settleDate}`;
-          if (noteExtra || tx.paymentMode) {
-            tx.notes = cleanOrigNote ? `${cleanOrigNote}\n${stamp}` : stamp;
-          }
+          const modeNote = modeChanged ? `Paid shop via ${origMode}; reimbursed via ${mode}` : '';
+          const parts = [`Reimbursed on ${settleDate}`];
+          if (modeNote) parts.push(modeNote);
+          if (noteExtra) parts.push(noteExtra);
+          const stamp = parts.join(' — ');
+          tx.notes = cleanOrigNote ? `${cleanOrigNote}\n${stamp}` : stamp;
           tx.updatedAt = new Date().toISOString();
           syncOps.push({ action: 'updateTransaction', transaction: { ...tx } });
           leftToPay = round2(leftToPay - origAmt);
@@ -3118,12 +3213,16 @@
           const remPart = round2(origAmt - paidPart);
           const origDesc = String(tx.description || '').trim() || (tx.category || 'Expense');
           const origMode = tx.paymentMode || 'Cash';
+          const modeChanged = origMode.toLowerCase() !== mode.toLowerCase();
 
           tx.expense = paidPart;
           tx.income = 0;
           tx.status = 'Settled';
           tx.paymentMode = mode;
-          const paidNote = `Partial reimbursement: ${fmt(paidPart)} of ${fmt(origAmt)} on ${settleDate}${noteExtra ? ' (' + noteExtra + ')' : ''}`;
+          const extraBits = [];
+          if (modeChanged) extraBits.push(`paid shop via ${origMode}, reimbursed via ${mode}`);
+          if (noteExtra) extraBits.push(noteExtra);
+          const paidNote = `Partial reimbursement: ${fmt(paidPart)} of ${fmt(origAmt)} on ${settleDate}${extraBits.length ? ' (' + extraBits.join('; ') + ')' : ''}`;
           tx.notes = cleanOrigNote ? `${cleanOrigNote}\n${paidNote}` : paidNote;
           tx.updatedAt = new Date().toISOString();
           syncOps.push({ action: 'updateTransaction', transaction: { ...tx } });

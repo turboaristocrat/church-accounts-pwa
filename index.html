@@ -885,6 +885,22 @@
     </div>
   </div>
 
+  <!-- MODAL: Payment Mode Balance Breakdown (Cash / GPay / Bank) -->
+  <div id="modeDetailModal" class="modal hidden no-print" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="modeDetailModal"></div>
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="modeDetailTitle">Cash Breakdown</h2>
+        <button class="btn-close" data-close="modeDetailModal" type="button">&times;</button>
+      </div>
+      <div id="modeDetailBody" class="modal-body"></div>
+      <div class="modal-footer tx-sticky-footer">
+        <div class="spacer"></div>
+        <button type="button" class="btn-secondary" data-close="modeDetailModal" data-i18n="close">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: PIN Prompt (for Edit Actions) -->
   <div id="pinPromptModal" class="modal hidden no-print" role="dialog" aria-modal="true">
     <div class="modal-backdrop" data-close="pinPromptModal"></div>
