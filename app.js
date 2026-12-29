@@ -197,10 +197,10 @@
       autoMatchedNote: 'Auto-counts matching expenses',
       quickAddBudgetLbl: 'Quick add:',
       budStep1: '1. Which Fund / Program?',
-      budStep2: '2. Which Expense Category?',
+      budStep2: '2. Expense Categories (pick 1 or more)',
       budStep3: '3. How much do you plan to spend? (₹)',
       budStep4: '4. Short description (Optional)',
-      budModalHelp: 'Expenses you add with this same Fund & Category are counted automatically against this budget.',
+      budModalHelp: 'Expenses in the selected Fund & Categories (or entire fund if All Categories is selected) count automatically.',
       saveBudget: 'Save Budget',
       leftWord: 'Left',
       overWord: 'Over!',
@@ -477,10 +477,10 @@
       autoMatchedNote: 'ചെലവുകൾ തനിയെ എണ്ണും',
       quickAddBudgetLbl: 'വേഗം ചേർക്കാൻ:',
       budStep1: '1. ഏത് ഫണ്ട് / പ്രോഗ്രാം?',
-      budStep2: '2. ഏത് ചെലവ് കാറ്റഗറി?',
+      budStep2: '2. ചെലവ് കാറ്റഗറികൾ (ഒന്നോ അതിലധികമോ തിരഞ്ഞെടുക്കാം)',
       budStep3: '3. എത്ര രൂപ ചെലവാക്കാൻ ഉദ്ദേശിക്കുന്നു? (₹)',
       budStep4: '4. ചെറിയ വിവരണം (ഐച്ഛികം)',
-      budModalHelp: 'ഇതേ ഫണ്ടും കാറ്റഗറിയും വെച്ച് ചേർക്കുന്ന ചെലവുകൾ തനിയെ ഈ ബജറ്റിൽ എണ്ണപ്പെടും.',
+      budModalHelp: 'തിരഞ്ഞെടുത്ത ഫണ്ടിലെയും കാറ്റഗറികളിലെയും (അല്ലെങ്കിൽ എല്ലാ കാറ്റഗറികളും) ചെലവുകൾ തനിയെ ഈ ബജറ്റിൽ എണ്ണും.',
       saveBudget: 'ബജറ്റ് സേവ് ചെയ്യുക',
       leftWord: 'ബാക്കി',
       overWord: 'കൂടുതൽ!',
@@ -684,6 +684,8 @@
   let activeFundDetailName = '';
   let fundDetailFilter = 'all';
   let settleContext = null;
+  let budSelectedCats = [];
+  let budAllCatsMode = false;
   let scanOnPick = false;
   let pinPromptCallback = null;
   let deferredInstallPrompt = null;
@@ -774,6 +776,43 @@
   // Textbook Fund Accounting: Internal Fund Allocations are transfers, NOT real church Income/Expense!
   function isTransferTx(tx) {
     return String(tx && tx.category || '').trim() === 'Fund Allocation';
+  }
+
+  const ALL_CATS_TOKEN = 'All Categories';
+  function splitBudgetCats(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return [];
+    if (s.toLowerCase() === ALL_CATS_TOKEN.toLowerCase()) return [ALL_CATS_TOKEN];
+    const out = [];
+    const seen = new Set();
+    for (const part of s.split(',')) {
+      const c = part.trim();
+      if (c && !seen.has(c.toLowerCase())) { seen.add(c.toLowerCase()); out.push(c); }
+    }
+    return out;
+  }
+
+  function isAllCatsBudget(b) {
+    const cats = splitBudgetCats(b && b.category);
+    return cats.length === 1 && cats[0].toLowerCase() === ALL_CATS_TOKEN.toLowerCase();
+  }
+
+  function budgetMatchesTx(b, tx) {
+    if (!b || !tx || isTransferTx(tx) || tx.type !== 'Expense') return false;
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    if (norm(tx.event || 'General Fund') !== norm(b.event || 'General Fund')) return false;
+    if (isAllCatsBudget(b)) return true;
+    const cats = splitBudgetCats(b.category).map(norm);
+    return cats.includes(norm(tx.category));
+  }
+
+  function formatBudgetCatsLabel(raw) {
+    const cats = splitBudgetCats(raw);
+    if (!cats.length) return '—';
+    if (cats.length === 1 && cats[0].toLowerCase() === ALL_CATS_TOKEN.toLowerCase()) {
+      return config.lang === 'ml' ? 'എല്ലാ കാറ്റഗറികളും (All Categories)' : 'All Categories';
+    }
+    return cats.map(term).join(', ');
   }
 
   function splitTags(raw) {
@@ -1156,11 +1195,7 @@
       $('budEvent').innerHTML = state.lists.events.map((e) => `<option value="${esc(e)}">${esc(term(e))}</option>`).join('');
       if (curBEv && state.lists.events.includes(curBEv)) $('budEvent').value = curBEv;
     }
-    if ($('budCategory')) {
-      const curBCat = $('budCategory').value;
-      $('budCategory').innerHTML = state.lists.expenseCategories.map((c) => `<option value="${esc(c)}">${esc(term(c))}</option>`).join('');
-      if (curBCat && state.lists.expenseCategories.includes(curBCat)) $('budCategory').value = curBCat;
-    }
+    if ($('budCatPicker')) renderBudCatPicker();
     if ($('membersDatalist')) $('membersDatalist').innerHTML = state.lists.members.map((m) => `<option value="${esc(m)}">`).join('');
     renderQuickMemberChips();
     $('txMode').innerHTML = state.lists.paymentModes.map((m) => `<option value="${esc(m)}">${esc(term(m))}</option>`).join('');
@@ -1692,10 +1727,8 @@
     const normKey = (v) => String(v || '').trim().toLowerCase();
     let totalPlanned = 0, totalActual = 0;
     const enriched = state.budgets.map((b) => {
-      const bEv = normKey(b.event || 'General Fund');
-      const bCat = normKey(b.category);
       const matchedTxs = state.transactions
-        .filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && normKey(tx.event || 'General Fund') === bEv && normKey(tx.category) === bCat)
+        .filter((tx) => budgetMatchesTx(b, tx))
         .sort((a, bb) => String(bb.date || '').localeCompare(String(a.date || '')) || String(bb.id || '').localeCompare(String(a.id || '')));
       const actual = matchedTxs.reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
       const est = num(b.estimated);
@@ -1744,11 +1777,14 @@
         const pct = b.est > 0 ? Math.round((b.actual / b.est) * 100) : 0;
         const cls = pct > 100 ? 'over' : (pct >= 80 ? 'warn' : 'ok');
         const isOver = b.variance < 0;
+        const bCats = splitBudgetCats(b.category);
+        const bAll = isAllCatsBudget(b);
+        const firstCatForExp = bAll ? (state.lists.expenseCategories[0] || '') : (bCats[0] || '');
         const bEvKey = normKey(b.event || 'General Fund');
-        const bCatKey = normKey(b.category);
+        const bCatKeys = bCats.map(normKey);
         let hintHtml = '';
-        if (!b.matchedTxs.length) {
-          const otherExps = state.transactions.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && normKey(tx.event || 'General Fund') === bEvKey && normKey(tx.category) !== bCatKey);
+        if (!b.matchedTxs.length && !bAll) {
+          const otherExps = state.transactions.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && normKey(tx.event || 'General Fund') === bEvKey && !bCatKeys.includes(normKey(tx.category)));
           if (otherExps.length) {
             const byCat = {};
             for (const o of otherExps) {
@@ -1756,9 +1792,14 @@
               byCat[cn] = (byCat[cn] || 0) + num(o.expense || o.amount);
             }
             const catList = Object.entries(byCat).map(([cn, amt]) => `<strong>${esc(term(cn))}</strong> (${fmt(amt)})`).join(', ');
-            hintHtml = `<div class="bud-mismatch-hint">No expenses under <em>${esc(term(b.category))}</em>. This fund has expenses in: ${catList}.</div>`;
+            hintHtml = `<div class="bud-mismatch-hint">No expenses in <em>${esc(formatBudgetCatsLabel(b.category))}</em>. This fund has expenses in: ${catList}. Tap <strong>Edit</strong> to include them.</div>`;
           }
         }
+        const catTitleHtml = bAll
+          ? `<span class="bud-cat-chip all">${esc(config.lang === 'ml' ? 'എല്ലാ കാറ്റഗറികളും' : 'All Categories')}</span>`
+          : (bCats.length > 1
+            ? bCats.map((c) => `<span class="bud-cat-chip">${esc(term(c))}</span>`).join('')
+            : esc(term(bCats[0] || b.category)));
         const txDetailsHtml = b.matchedTxs.length ? `
           <details class="bud-tx-acc">
             <summary class="bud-tx-sum">
@@ -1772,6 +1813,7 @@
                     <div class="settle-tx-title">${esc(tx.description || term(tx.category) || '—')}</div>
                     <div class="settle-tx-meta">
                       <span>${esc(tx.date || '—')}</span>
+                      ${bCats.length > 1 || bAll ? `<span>• ${esc(term(tx.category))}</span>` : ''}
                       ${tx.paidBy ? `<span>• ${esc(tx.paidBy)}</span>` : ''}
                       ${tx.status === 'Pending' ? `<span class="settle-st-pill pending">${esc(t('pending'))}</span>` : ''}
                     </div>
@@ -1789,7 +1831,7 @@
           <div class="bud-card ${isSingle ? 'is-single' : ''} ${isOver ? 'over' : ''}">
             <div class="bud-card-top">
               <div>
-                <div class="bud-card-title">${esc(term(b.category))}</div>
+                <div class="bud-card-title bud-card-cats">${catTitleHtml}</div>
                 ${b.description ? `<div class="bud-card-desc">${esc(b.description)}</div>` : ''}
               </div>
               <span class="bud-pct-pill ${cls}">${b.est > 0 ? pct + '%' : '—'}</span>
@@ -1803,7 +1845,7 @@
               </div>
               <div class="bud-card-actions">
                 <button type="button" class="btn-secondary" data-edit-bud="${esc(b.id)}">✏️ ${esc(t('edit'))}</button>
-                <button type="button" class="btn-primary" data-exp-bud-ev="${esc(b.event)}" data-exp-bud-cat="${esc(b.category)}">${esc(t('addExpenseShort'))}</button>
+                <button type="button" class="btn-primary" data-exp-bud-ev="${esc(b.event)}" data-exp-bud-cat="${esc(firstCatForExp)}">${esc(t('addExpenseShort'))}</button>
               </div>
             </div>
             ${txDetailsHtml}
@@ -2072,21 +2114,22 @@
         </div>
         <div class="fund-bud-list">
           ${st.budgetRows.map((b) => {
-            const act = st.txs.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && String(tx.category || '').trim().toLowerCase() === String(b.category || '').trim().toLowerCase()).reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
+            const act = st.txs.filter((tx) => budgetMatchesTx(b, tx)).reduce((s, tx) => s + num(tx.expense || tx.amount), 0);
             const est = num(b.estimated);
             const rem = est - act;
             const p = est > 0 ? Math.round((act / est) * 100) : 0;
             const cls = p > 100 ? 'over' : (p >= 80 ? 'warn' : 'ok');
+            const fdFirstCat = isAllCatsBudget(b) ? (state.lists.expenseCategories[0] || '') : (splitBudgetCats(b.category)[0] || '');
             return `
               <div class="fund-bud-row">
                 <div class="fund-bud-info">
-                  <div class="fund-bud-title">${esc(term(b.category))} <span class="bud-pct-pill ${cls}">${p}%</span></div>
+                  <div class="fund-bud-title">${esc(formatBudgetCatsLabel(b.category))} <span class="bud-pct-pill ${cls}">${p}%</span></div>
                   <div class="fund-bud-sub">${fmt(act)} / ${fmt(est)} • <span class="${rem < 0 ? 'var-neg' : 'var-pos'}">${fmt(Math.abs(rem))} ${esc(rem < 0 ? t('overWord') : t('leftWord'))}</span></div>
                   <div class="progress-bar" style="height:5px;margin-top:5px"><div class="progress-fill ${cls}" style="width:${Math.min(100, p)}%"></div></div>
                 </div>
                 <div class="fund-bud-btns">
                   <button type="button" class="btn-secondary btn-sm-pad" data-fd-edit-bud="${esc(b.id)}">✏️</button>
-                  <button type="button" class="btn-primary btn-sm-pad" data-fd-exp-cat="${esc(b.category)}">+ Exp</button>
+                  <button type="button" class="btn-primary btn-sm-pad" data-fd-exp-cat="${esc(fdFirstCat)}">+ Exp</button>
                 </div>
               </div>
             `;
@@ -2543,7 +2586,12 @@
     const totalReceipts = m.openingTotal + m.totalIncome;
     const totalPaymentsWithClosing = m.totalExpense + m.netBalance;
     const pendingMembers = Object.values(m.byMember).filter((x) => x.pending > 0);
-    const scopedBudgets = ctx.tag ? [] : state.budgets.filter((b) => (!ctx.scope || b.event === ctx.scope) && (!ctx.category || b.category === ctx.category));
+    const scopedBudgets = ctx.tag ? [] : state.budgets.filter((b) => {
+      if (ctx.scope && b.event !== ctx.scope) return false;
+      if (!ctx.category) return true;
+      if (isAllCatsBudget(b)) return true;
+      return splitBudgetCats(b.category).some((c) => c.toLowerCase() === ctx.category.toLowerCase());
+    });
 
     const openFundTag = s.opening_fund ? ` (${esc(term(s.opening_fund))})` : '';
     const openingRows = ctx.includeOpening ? `
@@ -2620,11 +2668,11 @@
         <thead><tr><th>${esc(t('eventBudgetTitle'))}</th><th class="num">${esc(t('estBudget'))}</th><th class="num">${esc(t('actual'))}</th><th class="num">${esc(t('variance'))}</th><th class="num">%</th></tr></thead>
         <tbody>
           ${scopedBudgets.map((b) => {
-            const act = ctx.filteredTx.filter((tx) => !isTransferTx(tx) && tx.type === 'Expense' && tx.event === b.event && tx.category === b.category).reduce((a, tx) => a + num(tx.expense || tx.amount), 0);
+            const act = ctx.filteredTx.filter((tx) => budgetMatchesTx(b, tx)).reduce((a, tx) => a + num(tx.expense || tx.amount), 0);
             const est = num(b.estimated);
             const pct = est > 0 ? Math.round((act / est) * 100) + '%' : '—';
             const v = est - act;
-            return `<tr><td><strong>${esc(term(b.category))}</strong> <small style="color:#555">(${esc(term(b.event))}${b.description ? ` — ${esc(b.description)}` : ''})</small></td><td class="num">${fmt(est)}</td><td class="num">${fmt(act)}</td><td class="num"${isClassic ? '' : ` style="color:${v < 0 ? 'var(--exp)' : 'var(--inc)'};font-weight:700"`}>${fmt(v)}</td><td class="num">${pct}</td></tr>`;
+            return `<tr><td><strong>${esc(formatBudgetCatsLabel(b.category))}</strong> <small style="color:#555">(${esc(term(b.event))}${b.description ? ` — ${esc(b.description)}` : ''})</small></td><td class="num">${fmt(est)}</td><td class="num">${fmt(act)}</td><td class="num"${isClassic ? '' : ` style="color:${v < 0 ? 'var(--exp)' : 'var(--inc)'};font-weight:700"`}>${fmt(v)}</td><td class="num">${pct}</td></tr>`;
           }).join('')}
         </tbody>
       </table></div>
@@ -2917,6 +2965,52 @@
   // -------------------------------------------------------------------------
   // Budget CRUD
   // -------------------------------------------------------------------------
+  function renderBudCatPicker() {
+    const wrap = $('budCatPicker');
+    const sumEl = $('budCatSummary');
+    if (!wrap) return;
+    const allCats = [...state.lists.expenseCategories];
+    for (const c of budSelectedCats) {
+      if (c && c.toLowerCase() !== ALL_CATS_TOKEN.toLowerCase() && !allCats.some((x) => x.toLowerCase() === c.toLowerCase())) {
+        allCats.push(c);
+      }
+    }
+    const allLabel = config.lang === 'ml' ? 'എല്ലാ കാറ്റഗറികളും' : 'All Categories';
+    wrap.innerHTML = [
+      `<button type="button" class="bcat-chip bcat-all ${budAllCatsMode ? 'active' : ''}" data-bcat-all="1">${budAllCatsMode ? '✓ ' : ''}${esc(allLabel)}</button>`,
+      ...allCats.map((c) => {
+        const active = !budAllCatsMode && budSelectedCats.some((x) => x.toLowerCase() === c.toLowerCase());
+        return `<button type="button" class="bcat-chip ${active ? 'active' : ''}" data-bcat="${esc(c)}">${active ? '✓ ' : ''}${esc(term(c))}</button>`;
+      })
+    ].join('');
+
+    $('budCategory').value = budAllCatsMode ? ALL_CATS_TOKEN : budSelectedCats.join(', ');
+    if (sumEl) {
+      if (budAllCatsMode) sumEl.textContent = config.lang === 'ml' ? 'ഈ ഫണ്ടിലെ എല്ലാ ചെലവ് കാറ്റഗറികളും എണ്ണും.' : 'Counts every expense in this fund.';
+      else if (budSelectedCats.length) sumEl.textContent = `${budSelectedCats.length} selected: ${budSelectedCats.map(term).join(', ')}`;
+      else sumEl.textContent = config.lang === 'ml' ? 'കുറഞ്ഞത് ഒരു കാറ്റഗറി തിരഞ്ഞെടുക്കുക.' : 'Tap one or more categories (or All Categories).';
+    }
+
+    const allBtn = wrap.querySelector('[data-bcat-all]');
+    if (allBtn) {
+      allBtn.addEventListener('click', () => {
+        budAllCatsMode = !budAllCatsMode;
+        if (budAllCatsMode) budSelectedCats = [];
+        renderBudCatPicker();
+      });
+    }
+    wrap.querySelectorAll('[data-bcat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const c = btn.getAttribute('data-bcat');
+        budAllCatsMode = false;
+        const idx = budSelectedCats.findIndex((x) => x.toLowerCase() === c.toLowerCase());
+        if (idx === -1) budSelectedCats.push(c);
+        else budSelectedCats.splice(idx, 1);
+        renderBudCatPicker();
+      });
+    });
+  }
+
   function openBudgetModal(existing = null, presetCategory = '') {
     requireEditAccess(() => {
       populateSelectors();
@@ -2924,7 +3018,14 @@
         $('budId').value = existing.id;
         $('budModalTitle').textContent = t('editBudgetItemTitle');
         $('budEvent').value = existing.event || state.lists.events[0] || 'General Fund';
-        $('budCategory').value = existing.category || state.lists.expenseCategories[0] || '';
+        const parsed = splitBudgetCats(existing.category);
+        if (isAllCatsBudget(existing)) {
+          budAllCatsMode = true;
+          budSelectedCats = [];
+        } else {
+          budAllCatsMode = false;
+          budSelectedCats = parsed.length ? parsed : [state.lists.expenseCategories[0] || 'Other Expense'];
+        }
         $('budDesc').value = existing.description || '';
         $('budEstimated').value = num(existing.estimated);
         $('budNotes').value = existing.notes || '';
@@ -2933,12 +3034,14 @@
         $('budId').value = '';
         $('budModalTitle').textContent = t('addBudgetItemTitle');
         $('budEvent').value = state.lists.events[0] || 'General Fund';
-        $('budCategory').value = presetCategory || state.lists.expenseCategories[0] || '';
+        budAllCatsMode = false;
+        budSelectedCats = presetCategory ? [presetCategory] : [state.lists.expenseCategories[0] || 'Other Expense'];
         $('budDesc').value = '';
         $('budEstimated').value = '';
         $('budNotes').value = '';
         $('deleteBudBtn').classList.add('hidden');
       }
+      renderBudCatPicker();
       $('budgetModal').classList.remove('hidden');
       setTimeout(() => $('budEstimated').focus(), 80);
     });
@@ -2946,11 +3049,16 @@
 
   async function handleSaveBudgetItem(e) {
     e.preventDefault();
+    const catVal = budAllCatsMode ? ALL_CATS_TOKEN : budSelectedCats.join(', ');
+    if (!catVal) {
+      showToast(config.lang === 'ml' ? 'കുറഞ്ഞത് ഒരു കാറ്റഗറി തിരഞ്ഞെടുക്കുക.' : 'Pick at least one category (or All Categories).');
+      return;
+    }
     const id = $('budId').value.trim();
     const b = {
       id: id || nextId('BUD-', state.budgets, 2),
       event: $('budEvent').value.trim() || 'General Fund',
-      category: $('budCategory').value.trim() || 'Other Expense',
+      category: catVal,
       description: $('budDesc').value.trim(),
       estimated: num($('budEstimated').value),
       notes: $('budNotes').value.trim()
@@ -2961,7 +3069,9 @@
     } else state.budgets.push(b);
 
     ensureListItem(state.lists.events, b.event);
-    ensureListItem(state.lists.expenseCategories, b.category);
+    if (!budAllCatsMode) {
+      budSelectedCats.forEach((c) => ensureListItem(state.lists.expenseCategories, c));
+    }
     saveState();
     $('budgetModal').classList.add('hidden');
     renderAll();
@@ -3057,7 +3167,12 @@
     }
     for (const b of state.budgets) {
       if (activeCatListType === 'event' && b.event === oldVal) b.event = nv;
-      else if (activeCatListType === 'expenseCategory' && b.category === oldVal) b.category = nv;
+      else if (activeCatListType === 'expenseCategory' && !isAllCatsBudget(b)) {
+        const bCats = splitBudgetCats(b.category);
+        if (bCats.some((c) => c === oldVal)) {
+          b.category = bCats.map((c) => (c === oldVal ? nv : c)).join(', ');
+        }
+      }
     }
     saveState();
     renderManageCatsList();

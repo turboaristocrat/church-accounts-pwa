@@ -657,6 +657,55 @@ body { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
   padding: 7px 10px;
   line-height: 1.45;
 }
+.bud-cat-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  max-height: 170px;
+  overflow-y: auto;
+}
+.bcat-chip {
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.bcat-chip:hover { border-color: var(--brand); color: var(--text); }
+.bcat-chip.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.bcat-chip.bcat-all.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: #fff;
+}
+.bud-card-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.bud-cat-chip {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+.bud-cat-chip.all {
+  background: var(--inc-bg);
+  border-color: var(--inc-border);
+  color: var(--inc);
+}
 .bud-funded-pill {
   font-size: 11.5px;
   font-weight: 600;

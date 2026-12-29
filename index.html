@@ -743,10 +743,12 @@
           <span class="label-row"><span data-i18n="budStep1">1. Which Fund / Program?</span><button type="button" class="inline-link-btn" id="budManageFundsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
           <select id="budEvent" class="input" required></select>
         </label>
-        <label class="field">
-          <span class="label-row"><span data-i18n="budStep2">2. Which Expense Category?</span><button type="button" class="inline-link-btn" id="budManageCatsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
-          <select id="budCategory" class="input" required></select>
-        </label>
+        <div class="field">
+          <span class="label-row"><span data-i18n="budStep2">2. Expense Categories (pick one or more)</span><button type="button" class="inline-link-btn" id="budManageCatsBtn" data-i18n="editAddShort">+ Edit / Add</button></span>
+          <input id="budCategory" type="hidden" />
+          <div id="budCatPicker" class="bud-cat-picker"></div>
+          <small id="budCatSummary" class="muted-note"></small>
+        </div>
         <label class="field">
           <span data-i18n="budStep3">3. How much do you plan to spend? (₹)</span>
           <input id="budEstimated" type="number" step="0.01" min="0" inputmode="decimal" class="input input-lg" placeholder="e.g., 5000" required />
