@@ -87,6 +87,7 @@
       navDashboard: 'Dashboard',
       navHome: 'Home',
       navTransactions: 'Ledger',
+      navTransactionsShort: 'Ledger',
       navBudget: 'Funds & Budget',
       navBudgetShort: 'Funds',
       navPeople: 'Donors & Dues',
@@ -152,7 +153,7 @@
       recentTx: 'Recent Transactions',
       seeAll: 'See all →',
       searchPlaceholder: 'Search description, person, bill ref...',
-      allEvents: 'All Funds / Programs',
+      allEvents: 'All Funds',
       allTypes: 'All Types',
       allStatuses: 'All Statuses',
       allModes: 'All Modes',
@@ -339,15 +340,15 @@
       checkDiff: 'CHECK DIFF',
       pendingDuesList: 'Pending Member Reimbursements',
       viewBill: 'Bill',
-      reportScope: 'Report Scope (Full / Single Event)',
+      reportScope: 'Fund / Program',
       datePreset: 'Date Range',
-      presetAll: 'All Dates (Full)',
+      presetAll: 'All Dates',
       presetPeriod: 'Settings Period',
       presetThisYear: 'This Year',
       presetThisMonth: 'This Month',
       presetCustom: 'Custom Range',
       includeTxList: 'Transactions List',
-      allFundsCombined: 'All Funds & Programs (Combined)',
+      allFundsCombined: 'All Funds (Combined)',
       itemizedTxTitle: 'Itemized Transactions',
       eventBudgetTitle: 'Budget vs Actual',
       confirmDelete: 'Delete this transaction?',
@@ -373,11 +374,12 @@
       navDashboard: 'ഡാഷ്‌ബോർഡ്',
       navHome: 'ഹോം',
       navTransactions: 'വരവ്-ചെലവ്',
+      navTransactionsShort: 'ലെഡ്ജർ',
       navBudget: 'ഫണ്ട്സ് & ബജറ്റ്',
       navBudgetShort: 'ഫണ്ടുകൾ',
       navPeople: 'ദാതാക്കളും ബാക്കിയും',
       navPeopleShort: 'ദാതാക്കൾ',
-      subReimburse: 'തിരികെ നൽകാൻ (Dues)',
+      subReimburse: 'തിരികെ നൽകാൻ',
       subDonors: 'സംഭാവനകളും ദാതാക്കളും',
       totalDonationsLabel: 'ആകെ സംഭാവനകൾ & നൽകിയ തുക',
       addDonationBtn: '+ സംഭാവന ചേർക്കുക',
@@ -437,7 +439,7 @@
       chartExpCategory: 'ചെലവുകളുടെ വിഭജനം',
       recentTx: 'സമീപകാല ഇടപാടുകൾ',
       seeAll: 'എല്ലാം കാണുക →',
-      searchPlaceholder: 'വിവരമോ പേരോ ബിൽ നമ്പറോ തിരയുക...',
+      searchPlaceholder: 'വിവരം, പേര്, ബിൽ തിരയുക...',
       allEvents: 'എല്ലാ ഫണ്ടുകളും',
       allTypes: 'വരവ് & ചെലവ്',
       allStatuses: 'എല്ലാ സ്റ്റാറ്റസും',
@@ -625,7 +627,7 @@
       checkDiff: 'വ്യത്യാസമുണ്ട്',
       pendingDuesList: 'തിരികെ കൊടുക്കാനുള്ളവരുടെ ലിസ്റ്റ്',
       viewBill: 'ബിൽ',
-      reportScope: 'റിപ്പോർട്ട് പരിധി (മുഴുവൻ / ഒരൊറ്റ ഇവന്റ്)',
+      reportScope: 'ഫണ്ട് / പ്രോഗ്രാം',
       datePreset: 'തീയതി പരിധി',
       presetAll: 'എല്ലാ തീയതികളും',
       presetPeriod: 'Settings കാലയളവ്',
@@ -1223,7 +1225,7 @@
     const seen = new Set();
     const addName = (n) => {
       const s = String(n || '').trim();
-      if (s && !seen.has(s.toLowerCase())) { seen.add(s.toLowerCase()); names.push(s); }
+      if (s && s.toLowerCase() !== 'treasury transfer' && !seen.has(s.toLowerCase())) { seen.add(s.toLowerCase()); names.push(s); }
     };
     (state.lists.members || []).forEach(addName);
     state.transactions.forEach((tx) => addName(tx.paidBy));
@@ -2341,7 +2343,7 @@
           <button type="button" class="fd-pill ${duesFilter === 'pending' ? 'active' : ''}" data-dues-filter="pending">${esc(t('pending'))} <span>${pendCountMembers}</span></button>
           <button type="button" class="fd-pill ${duesFilter === 'cleared' ? 'active' : ''}" data-dues-filter="cleared">${esc(t('clear'))} <span>${clearCountMembers}</span></button>
         </div>
-        <button type="button" class="inline-link-btn people-toggle-all" id="duesToggleAllBtn">Expand all</button>
+        <button type="button" class="inline-link-btn people-toggle-all" id="duesToggleAllBtn">${esc(config.lang === 'ml' ? 'എല്ലാം തുറക്കുക' : 'Expand all')}</button>
       ` : '';
       $('duesToolbar').querySelectorAll('[data-dues-filter]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -2355,7 +2357,7 @@
           const cards = [...$('settlementsList').querySelectorAll('details.pcard')];
           const anyClosed = cards.some((d) => !d.open);
           cards.forEach((d) => { d.open = anyClosed; });
-          tBtn.textContent = anyClosed ? 'Collapse all' : 'Expand all';
+          tBtn.textContent = anyClosed ? (config.lang === 'ml' ? 'എല്ലാം അടയ്ക്കുക' : 'Collapse all') : (config.lang === 'ml' ? 'എല്ലാം തുറക്കുക' : 'Expand all');
         });
       }
     }
@@ -2441,12 +2443,12 @@
                   <div class="pcard-avatar ${hasDue ? 'due' : 'clear'}">${esc(personInitials(mb.name))}</div>
                   <div class="pcard-title-wrap">
                     <div class="pcard-name">${esc(mb.name)}</div>
-                    <div class="pcard-sub">${memberTxs.length} ${memberTxs.length === 1 ? 'entry' : 'entries'}${lastReimb ? ` • Last ${lastReimb.isDonation ? 'donated' : 'paid'}: <strong>${fmt(lastReimb.amt)}</strong>${lastReimb.date ? ` (${esc(lastReimb.date)})` : ''}` : ''}</div>
+                    <div class="pcard-sub">${memberTxs.length} ${esc(t('entries'))}${lastReimb ? ` • ${esc(config.lang === 'ml' ? 'അവസാനം' : 'Last')} ${lastReimb.isDonation ? (config.lang === 'ml' ? 'സംഭാവന' : 'donated') : (config.lang === 'ml' ? 'നൽകിയത്' : 'paid')}: <strong>${fmt(lastReimb.amt)}</strong>${lastReimb.date ? ` (${esc(lastReimb.date)})` : ''}` : ''}</div>
                   </div>
                 </div>
                 <div class="pcard-amt-col">
                   ${hasDue
-                    ? `<small class="pcard-amt-lbl due">DUE</small><strong class="pcard-amt due">${fmt(mb.pending)}</strong>`
+                    ? `<small class="pcard-amt-lbl due">${esc(config.lang === 'ml' ? 'ബാക്കി' : 'DUE')}</small><strong class="pcard-amt due">${fmt(mb.pending)}</strong>`
                     : `<span class="settle-clear">${esc(t('clear'))} ✓</span>`}
                 </div>
                 <span class="pcard-chev">▾</span>
@@ -2462,8 +2464,8 @@
             </summary>
             <div class="pcard-body">
               <div class="pcard-body-head">
-                <span>Transactions (${memberTxs.length})</span>
-                <span class="pcard-body-hint">Tap any row to view / edit</span>
+                <span>${esc(t('navTransactions'))} (${memberTxs.length})</span>
+                <span class="pcard-body-hint">${esc(config.lang === 'ml' ? 'കാണാൻ / മാറ്റാൻ ടാപ്പ് ചെയ്യുക' : 'Tap any row to view / edit')}</span>
               </div>
               ${txRowsHtml}
             </div>
@@ -2528,7 +2530,7 @@
     if ($('donorsToolbar')) {
       $('donorsToolbar').innerHTML = donors.length ? `
         <span class="muted-note" style="font-weight:600">${donors.length} ${esc(t('donorsCountSuffix'))}</span>
-        <button type="button" class="inline-link-btn people-toggle-all" id="donorsToggleAllBtn">Expand all</button>
+        <button type="button" class="inline-link-btn people-toggle-all" id="donorsToggleAllBtn">${esc(config.lang === 'ml' ? 'എല്ലാം തുറക്കുക' : 'Expand all')}</button>
       ` : '';
       const dtBtn = $('donorsToggleAllBtn');
       if (dtBtn) {
@@ -2536,7 +2538,7 @@
           const cards = [...$('donorsList').querySelectorAll('details.pcard')];
           const anyClosed = cards.some((d) => !d.open);
           cards.forEach((d) => { d.open = anyClosed; });
-          dtBtn.textContent = anyClosed ? 'Collapse all' : 'Expand all';
+          dtBtn.textContent = anyClosed ? (config.lang === 'ml' ? 'എല്ലാം അടയ്ക്കുക' : 'Collapse all') : (config.lang === 'ml' ? 'എല്ലാം തുറക്കുക' : 'Expand all');
         });
       }
     }
@@ -2581,7 +2583,7 @@
                     </div>
                   </div>
                   <div class="pcard-amt-col">
-                    <small class="pcard-amt-lbl donor">GIVEN</small>
+                    <small class="pcard-amt-lbl donor">${esc(config.lang === 'ml' ? 'നൽകിയത്' : 'GIVEN')}</small>
                     <strong class="pcard-amt donor">${fmt(d.total)}</strong>
                   </div>
                   <span class="pcard-chev">▾</span>
@@ -2590,8 +2592,8 @@
               </summary>
               <div class="pcard-body">
                 <div class="pcard-body-head">
-                  <span>Contributions (${d.count})</span>
-                  <span class="pcard-body-hint">Tap any row to view / edit</span>
+                  <span>${esc(t('contributionsWord'))} (${d.count})</span>
+                  <span class="pcard-body-hint">${esc(config.lang === 'ml' ? 'കാണാൻ / മാറ്റാൻ ടാപ്പ് ചെയ്യുക' : 'Tap any row to view / edit')}</span>
                 </div>
                 ${dRows}
               </div>
@@ -3115,9 +3117,12 @@
     const wrap = $('budCatPicker');
     const sumEl = $('budCatSummary');
     if (!wrap) return;
-    const allCats = [...state.lists.expenseCategories];
+    const allCats = state.lists.expenseCategories.filter((c) => {
+      const s = String(c || '').trim();
+      return s && !s.includes(',') && s.toLowerCase() !== ALL_CATS_TOKEN.toLowerCase();
+    });
     for (const c of budSelectedCats) {
-      if (c && c.toLowerCase() !== ALL_CATS_TOKEN.toLowerCase() && !allCats.some((x) => x.toLowerCase() === c.toLowerCase())) {
+      if (c && !c.includes(',') && c.toLowerCase() !== ALL_CATS_TOKEN.toLowerCase() && !allCats.some((x) => x.toLowerCase() === c.toLowerCase())) {
         allCats.push(c);
       }
     }
